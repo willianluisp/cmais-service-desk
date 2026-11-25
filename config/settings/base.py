@@ -138,6 +138,7 @@ DEFAULT_FROM_EMAIL = "nao-responda@example.invalid"
 LDAP_ENABLED = False
 LDAP_ROLE_SOURCE = "ad"
 LDAP_ACCESS_GROUP_DN = ""
+LDAP_AUTO_CREATE_BASE = ""
 LDAP_LOCAL_SUPERUSER_FALLBACK = False
 # A single approval is required in addition to each narrow integration flag.
 # This keeps a copied environment from silently reaching Microsoft 365.

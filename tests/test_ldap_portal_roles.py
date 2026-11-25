@@ -194,6 +194,64 @@ def test_login_without_portal_account_is_denied_and_creates_nothing(portal_setti
     assert not UserProfile.objects.exists()
 
 
+USUARIOS = "OU=Usuarios,OU=CMAIS,DC=example,DC=invalid"
+
+
+def identity_in(login, ou, guid=GUID):
+    return identity_from_attributes(
+        ad_attributes(login, guid=guid), f"CN={login},{ou}", (), require_roles=False,
+    )
+
+
+@pytest.mark.django_db
+def test_first_login_creates_plain_account_for_people_in_configured_ou(portal_settings, django_user_model):
+    from apps.accounts.models import AccountAudit
+
+    portal_settings.LDAP_AUTO_CREATE_BASE = USUARIOS
+    user = PortalRolesDirectoryBackend().link(identity_in("claudia.borges", f"OU=DP,{USUARIOS}"))
+    assert user.username == "claudia.borges" and user.is_active
+    assert (user.first_name, user.last_name, user.email) == ("Ana", "Silva", "ana@example.invalid")
+    assert not user.is_staff and not user.is_superuser and not user.groups.exists()
+    assert not user.has_usable_password()
+    assert user.ad_profile.object_guid == GUID
+    audit = AccountAudit.objects.get(action="AD_ACCOUNT_AUTO_CREATED")
+    assert audit.target == user and audit.actor is None
+    # O segundo login usa a mesma conta, pelo objectGUID.
+    again = PortalRolesDirectoryBackend().link(identity_in("claudia.borges", f"OU=DP,{USUARIOS}"))
+    assert again.pk == user.pk and django_user_model.objects.count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("ou", [
+    "OU=Servico,OU=CMAIS,DC=example,DC=invalid",
+    "OU=Admins,OU=CMAIS,DC=example,DC=invalid",
+    "OU=Usuarios,OU=Desativados,OU=CMAIS,DC=example,DC=invalid",
+    "OU=MATRIZ,DC=example,DC=invalid",
+])
+def test_accounts_outside_configured_ou_are_never_created(portal_settings, django_user_model, ou):
+    portal_settings.LDAP_AUTO_CREATE_BASE = USUARIOS
+    with pytest.raises(PermissionDenied):
+        PortalRolesDirectoryBackend().link(identity_in("svc.qualquer", ou))
+    assert not django_user_model.objects.exists()
+
+
+@pytest.mark.django_db
+def test_auto_creation_keeps_admin_decisions_for_existing_accounts(portal_settings, django_user_model):
+    portal_settings.LDAP_AUTO_CREATE_BASE = USUARIOS
+    django_user_model.objects.create_user("ana.silva", is_active=False)
+    with pytest.raises(PermissionDenied):
+        PortalRolesDirectoryBackend().link(identity_in("ana.silva", f"OU=DP,{USUARIOS}"))
+    assert django_user_model.objects.count() == 1
+
+
+def test_auto_create_base_is_read_only_in_portal_mode(portal_environment):
+    portal_environment["LDAP_AUTO_CREATE_BASE"] = USUARIOS
+    assert build_ldap_settings(portal_environment, dependencies=fake_dependencies())["LDAP_AUTO_CREATE_BASE"] == USUARIOS
+    portal_environment["LDAP_AUTO_CREATE_BASE"] = "OU=(*)"
+    with pytest.raises(ImproperlyConfigured):
+        build_ldap_settings(portal_environment, dependencies=fake_dependencies())
+
+
 @pytest.mark.django_db
 def test_inactive_portal_account_is_denied(portal_settings, django_user_model):
     django_user_model.objects.create_user("ana.silva", is_active=False)

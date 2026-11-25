@@ -40,6 +40,10 @@ def build_ldap_settings(environment, *, dependencies=None):
         raise ImproperlyConfigured("LDAP_ROLE_SOURCE deve ser ad ou portal.")
     portal_roles = role_source == "portal"
     access_group = environment.get("LDAP_ACCESS_GROUP_DN", "").strip() if portal_roles else ""
+    # Pasta do AD cujas pessoas ganham conta no portal no primeiro login (vazio = só quem o admin cadastrou).
+    auto_create_base = environment.get("LDAP_AUTO_CREATE_BASE", "").strip() if portal_roles else ""
+    if auto_create_base and ("=" not in auto_create_base or any(c in auto_create_base for c in "()*\\")):
+        raise ImproperlyConfigured("LDAP_AUTO_CREATE_BASE deve ser o DN de uma OU do AD.")
     group_base = environment.get("AUTH_LDAP_GROUP_SEARCH_BASE", "").strip()
     required = [
         "AUTH_LDAP_SERVER_URI", "AUTH_LDAP_BIND_DN", "AUTH_LDAP_BIND_PASSWORD",
@@ -121,6 +125,7 @@ def build_ldap_settings(environment, *, dependencies=None):
         "LDAP_ENABLED": True,
         "LDAP_ROLE_SOURCE": role_source,
         "LDAP_ACCESS_GROUP_DN": access_group,
+        "LDAP_AUTO_CREATE_BASE": auto_create_base,
         "LDAP_LOCAL_SUPERUSER_FALLBACK": local_fallback,
         "LDAP_ROLE_GROUPS": groups,
         "LDAP_REVALIDATE_SECONDS": ttl,

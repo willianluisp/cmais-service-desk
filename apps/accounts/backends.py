@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .directory import DirectoryUnavailable, lookup_guid
-from .models import LocalAccount, UserProfile
+from .models import AccountAudit, LocalAccount, UserProfile
 
 
 class LocalBackend(ModelBackend):
@@ -128,13 +128,31 @@ def password_managed_by_directory(user):
     return UserProfile.objects.filter(user_id=user.pk).exists()
 
 
+def _auto_create_allowed(identity):
+    """Só contas ativas do AD dentro da pasta configurada; nunca serviço, admin ou externo fora dela."""
+    base = (getattr(settings, "LDAP_AUTO_CREATE_BASE", "") or "").strip().casefold()
+    return bool(base) and identity.distinguished_name.casefold().endswith("," + base)
+
+
+def _create_portal_account(identity):
+    user = get_user_model().objects.create_user(
+        username=identity.sam_account_name, email=identity.email,
+        first_name=identity.first_name, last_name=identity.last_name,
+    )  # sem senha local: entra só pela senha do Windows; sem grupos nem papel de administrador
+    AccountAudit.objects.create(actor=None, target=user, action="AD_ACCOUNT_AUTO_CREATED", changes={
+        "username": user.username, "ad_ou": identity.distinguished_name.split(",", 1)[-1],
+    })
+    return user
+
+
 class PortalRolesDirectoryBackend(ModelBackend):
     """O AD só valida a senha. Papéis, grupos, ``is_active`` e ``is_staff`` continuam no portal.
 
     A conta do portal é vinculada ao AD no primeiro login pelo ``username`` igual ao
     ``sAMAccountName`` (sem diferenciar maiúsculas). Depois disso o vínculo é pelo
     ``objectGUID``, então renomear o login no AD não troca de conta. Sem conta no portal,
-    o login é negado: quem cadastra pessoas continua sendo o administrador do portal.
+    o login é negado, exceto para quem está dentro de ``LDAP_AUTO_CREATE_BASE``: essas
+    pessoas ganham no primeiro login uma conta comum (sem papel de administrador).
     """
 
     def authenticate(self, request, username=None, password=None, **kwargs):
@@ -165,6 +183,8 @@ class PortalRolesDirectoryBackend(ModelBackend):
             candidates = list(
                 model.objects.select_for_update().filter(username__iexact=identity.sam_account_name)
             )
+            if not candidates and _auto_create_allowed(identity):
+                candidates = [_create_portal_account(identity)]
             if len(candidates) != 1:
                 raise PermissionDenied("Conta do portal não encontrada ou ambígua.")
             user = candidates[0]

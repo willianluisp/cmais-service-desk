@@ -12,7 +12,7 @@ O modo original (`LDAP_ROLE_SOURCE=ad`, padrão) não mudou: nele os papéis vê
 |---|---|
 | Conta do portal com `username` igual ao `sAMAccountName` (sem diferenciar maiúsculas) | Primeiro login vincula pelo `objectGUID`; depois o vínculo segue o GUID, mesmo se o login mudar no AD |
 | Login digitado como `CMAIS\nome.sobrenome` ou `nome.sobrenome@cmais.local` | Aceito |
-| Conta existe no AD mas não no portal | Negado. Nada é criado: quem cadastra continua sendo o administrador do portal |
+| Conta existe no AD mas não no portal | Negado, exceto se a conta do AD estiver dentro de `LDAP_AUTO_CREATE_BASE`: aí o primeiro login cria uma conta comum (sem grupos nem papel de administrador, sem senha local), registrada na auditoria como `AD_ACCOUNT_AUTO_CREATED` |
 | Conta desativada no AD ou no portal | Negado |
 | Conta do AD recriada (GUID novo) com o mesmo login de uma conta já vinculada | Negado (não herda a conta antiga) |
 | Senha local antiga de quem já entrou pelo AD | Deixa de valer (fica inutilizável) |
@@ -40,6 +40,8 @@ LDAP_REVALIDATE_SECONDS=300
 # Opcional: só quem estiver neste grupo entra (exige AUTH_LDAP_GROUP_SEARCH_BASE)
 # LDAP_ACCESS_GROUP_DN=CN=GRP_App_Chamados,OU=Grupos,OU=CMAIS,DC=cmais,DC=local
 # AUTH_LDAP_GROUP_SEARCH_BASE=DC=cmais,DC=local
+# Opcional: pessoas desta OU ganham conta no portal no primeiro login (vazio = só quem o admin cadastrou)
+# LDAP_AUTO_CREATE_BASE=OU=Usuarios,OU=CMAIS,DC=cmais,DC=local
 INSTALL_LDAP=true
 COMPOSE_FILE=compose.yaml:compose.ldap.yaml
 ```
