@@ -598,3 +598,29 @@ def test_endpoint_acl_csrf_post_disabled_and_rate_limit(ticket, django_user_mode
     assert browser.post(url).status_code == 429
     assert response.json()["changed"] is False
     assert synchronize
+
+
+def test_plan_task_list_larger_than_64kb_is_accepted_but_single_reads_stay_limited():
+    import json
+
+    from apps.planner_integration.client import GraphClient, PlannerError
+
+    tasks = [{"id": f"task-{i}", "planId": "plan", "bucketId": "entry", "title": f"C+2026-{i:06d} · Assunto",
+              "padding": "x" * 1400} for i in range(80)]
+    body = json.dumps({"value": tasks}).encode()
+    assert len(body) > 65536
+
+    class Response(BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    graph = GraphClient(token_provider=lambda: "server-token", opener=lambda request, timeout: Response(body))
+    assert len(graph.list_plan_tasks("plan")) == 80
+    with pytest.raises(PlannerError) as caught:
+        graph.get_task("task-1")
+    assert caught.value.code == "INVALID_PAYLOAD"
