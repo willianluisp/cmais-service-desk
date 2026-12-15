@@ -200,7 +200,13 @@ class PortalRolesDirectoryBackend(ModelBackend):
         ):
             setattr(profile, name, getattr(identity, name))
         profile.last_verified_at = timezone.now()
+        first_link = profile._state.adding
         profile.save()
+        if first_link:
+            # Só na criação do UserProfile (primeiro vínculo com o AD); revalidações não mexem em grupos.
+            from .default_group import assign_on_first_link
+
+            assign_on_first_link(user)
         if not user.is_superuser and user.has_usable_password():
             # A senha local deixa de valer; só superusuários guardam a senha de emergência.
             user.set_unusable_password()

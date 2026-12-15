@@ -80,6 +80,8 @@ def build_ldap_settings(environment, *, dependencies=None):
         # Papéis não são lidos do AD; um grupo de acesso opcional limita quem entra.
         groups = {}
         local_fallback = _boolean(environment, "LDAP_LOCAL_SUPERUSER_FALLBACK", "true")
+        # Primeiro vínculo com o AD coloca a conta sem grupos em COLABORADOR (apps/accounts/default_group.py).
+        default_group = _boolean(environment, "LDAP_DEFAULT_GROUP_ENABLED", "true")
     else:
         groups = {
             role: environment.get(f"LDAP_GROUP_{role}_DN", "").strip()
@@ -88,6 +90,7 @@ def build_ldap_settings(environment, *, dependencies=None):
         if not groups or len({dn.casefold() for dn in groups.values()}) != len(groups):
             raise ImproperlyConfigured("Configure grupos AD distintos para os papéis autorizados.")
         local_fallback = False
+        default_group = False  # modo "ad": os grupos continuam vindo só do AD
     try:
         ttl = int(environment.get("LDAP_REVALIDATE_SECONDS", "300"))
         if not 1 <= ttl <= 3600:
@@ -127,6 +130,7 @@ def build_ldap_settings(environment, *, dependencies=None):
         "LDAP_ACCESS_GROUP_DN": access_group,
         "LDAP_AUTO_CREATE_BASE": auto_create_base,
         "LDAP_LOCAL_SUPERUSER_FALLBACK": local_fallback,
+        "LDAP_DEFAULT_GROUP_ENABLED": default_group,
         "LDAP_ROLE_GROUPS": groups,
         "LDAP_REVALIDATE_SECONDS": ttl,
         "AUTHENTICATION_BACKENDS": backends,
