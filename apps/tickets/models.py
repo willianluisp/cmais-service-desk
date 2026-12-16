@@ -110,11 +110,14 @@ class Ticket(models.Model):
 
     PORTAL_STATUS_GROUPS = {
         "ABERTO": ("ABERTO",),
-        "EM_ATENDIMENTO": ("EM_ATENDIMENTO", "AGUARDANDO_SOLICITANTE"),
+        "EM_ATENDIMENTO": ("EM_ATENDIMENTO",),
+        # Coluna "Aguardando" do Planner (fornecedor, suporte externo, equipamento ou solicitante).
+        "AGUARDANDO": ("AGUARDANDO_SOLICITANTE",),
         "RESOLVIDO": ("RESOLVIDO", "FECHADO"),
     }
     PORTAL_STATUS_LABELS = {
-        "ABERTO": "Aberto", "EM_ATENDIMENTO": "Em andamento", "RESOLVIDO": "Finalizado",
+        "ABERTO": "Em aberto", "EM_ATENDIMENTO": "Em andamento",
+        "AGUARDANDO": "Aguardando", "RESOLVIDO": "Finalizada",
     }
 
     @classmethod

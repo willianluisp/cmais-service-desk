@@ -227,11 +227,15 @@ def test_sync_resolves_and_deduplicates_observations_and_outbox(ticket):
         (5, "other", "EM_ATENDIMENTO"),
         (0, "waiting", "AGUARDANDO_SOLICITANTE"),
         (0, "other", "ABERTO"),
+        (0, "aguardando", "AGUARDANDO_SOLICITANTE"),
+        (60, "aguardando", "AGUARDANDO_SOLICITANTE"),
+        (100, "aguardando", "RESOLVIDO"),
     ],
 )
 @override_settings(
     PLANNER_COMPLETED_BUCKET_ID="done",
     PLANNER_IN_PROGRESS_BUCKET_ID="working",
+    PLANNER_WAITING_BUCKET_ID="aguardando",
     PLANNER_BUCKET_STATUS_MAP={"waiting": "AGUARDANDO_SOLICITANTE"},
 )
 def test_mapping(percent, bucket, expected):

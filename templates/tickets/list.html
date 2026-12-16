@@ -4,7 +4,7 @@
 
 <header class="page-heading"><p class="eyebrow">CENTRAL DE SUPORTE</p><h1>{% if is_portal_administrator and request.GET.view != "mine" %}Todos os chamados{% else %}Meus chamados{% endif %}</h1><p class="lead">Acompanhe suas solicitações e as atualizações do atendimento.</p></header>
 <div class="ticket-actions"><a class="button button-primary" href="{% url 'tickets:create' %}">Novo chamado</a></div>
-<div class="ticket-stats" aria-label="Resumo dos chamados"><article><strong>{{ counts.ABERTO|default:0 }}</strong><span>Abertos</span></article><article><strong>{{ counts.EM_ATENDIMENTO|default:0 }}</strong><span>Em andamento</span></article><article><strong>{{ counts.RESOLVIDO|default:0 }}</strong><span>Finalizados</span></article></div>
+<div class="ticket-stats" aria-label="Resumo dos chamados"><article data-status="ABERTO"><strong>{{ counts.ABERTO|default:0 }}</strong><span>Em aberto</span></article><article data-status="EM_ATENDIMENTO"><strong>{{ counts.EM_ATENDIMENTO|default:0 }}</strong><span>Em andamento</span></article><article data-status="AGUARDANDO_SOLICITANTE"><strong>{{ counts.AGUARDANDO|default:0 }}</strong><span>Aguardando</span></article><article data-status="RESOLVIDO"><strong>{{ counts.RESOLVIDO|default:0 }}</strong><span>Finalizada</span></article></div>
 <form method="get" class="ticket-form ticket-filters" aria-label="Filtrar meus chamados">
   {% if request.GET.view == 'mine' %}<input type="hidden" name="view" value="mine">{% endif %}
   <div class="form-field"><label for="search">Protocolo ou assunto</label><input id="search" type="search" name="q" value="{{ q }}" maxlength="160" placeholder="Buscar um chamado"></div>

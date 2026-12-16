@@ -18,6 +18,7 @@ def home(request):
             "active_page": "home", "ticket_total": tickets.count(),
             "ticket_open": tickets.filter(status=Ticket.Status.ABERTO).count(),
             "ticket_progress": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["EM_ATENDIMENTO"]).count(),
+            "ticket_waiting": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["AGUARDANDO"]).count(),
             "ticket_resolved": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["RESOLVIDO"]).count(),
             "recent_tickets": tickets.select_related("category")[:5],
             "quick_forms": available_forms(request.user)[:3],

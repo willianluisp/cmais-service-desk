@@ -3,9 +3,10 @@ from django.conf import settings
 from .models import PlannerConfiguration, PlannerRuntime
 
 BUCKET_FIELDS = {
-    "PLANNER_INTAKE_BUCKET_ID": "Tarefas pendentes → Aberto",
-    "PLANNER_IN_PROGRESS_BUCKET_ID": "Desenvolvendo → Em atendimento",
-    "PLANNER_COMPLETED_BUCKET_ID": "Finalizada → Resolvido",
+    "PLANNER_INTAKE_BUCKET_ID": "Tarefas pendentes → Em aberto",
+    "PLANNER_IN_PROGRESS_BUCKET_ID": "Desenvolvendo → Em andamento",
+    "PLANNER_COMPLETED_BUCKET_ID": "Finalizada → Finalizada",
+    "PLANNER_WAITING_BUCKET_ID": "Aguardando → Aguardando (opcional)",
 }
 
 

@@ -31,8 +31,8 @@ def ticket_list(request):
     priority = request.GET.get("priority", "")
     if query:
         tickets = tickets.filter(Q(number__icontains=query) | Q(title__icontains=query))
-    if status in Ticket.Status.values:
-        normalized = Ticket.portal_status_for(status)
+    if status in Ticket.Status.values or status in Ticket.PORTAL_STATUS_GROUPS:
+        normalized = status if status in Ticket.PORTAL_STATUS_GROUPS else Ticket.portal_status_for(status)
         tickets = tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS[normalized])
         status = normalized
     if priority in Ticket.Priority.values:

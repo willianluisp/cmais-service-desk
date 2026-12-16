@@ -27,6 +27,7 @@ class Command(BaseCommand):
         for name, variable in (
             ("Tarefas pendentes", "PLANNER_BUCKET_ENTRADA_ID"),
             ("Desenvolvendo", "PLANNER_BUCKET_EM_ANDAMENTO_ID"),
+            ("Aguardando", "PLANNER_BUCKET_AGUARDANDO_ID"),
             ("Finalizada", "PLANNER_BUCKET_CONCLUIDO_ID"),
         ):
             matches = [bucket for bucket in buckets if bucket["name"].strip().casefold() == name.casefold()]

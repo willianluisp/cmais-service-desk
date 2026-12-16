@@ -54,6 +54,10 @@ def enqueue_event(event):
         previous = Ticket.portal_status_for(event.payload.get("previous_status"))
         if not stage or stage == previous or stage == "ABERTO":
             return []
+        # Ajuste de mapeamento (a tarefa não mudou no Planner) fica só no histórico; e a volta
+        # de Aguardando para Em andamento não repete o aviso de início do atendimento.
+        if event.payload.get("reclassified") or (stage == "EM_ATENDIMENTO" and previous == "AGUARDANDO"):
+            return []
     else:
         return []
     from .email_layout import montar

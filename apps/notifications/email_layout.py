@@ -11,22 +11,30 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-ETAPAS = (("ABERTO", "Aberto"), ("EM_ATENDIMENTO", "Em andamento"), ("RESOLVIDO", "Finalizado"))
+ETAPAS = (("ABERTO", "Em aberto"), ("EM_ATENDIMENTO", "Em andamento"), ("RESOLVIDO", "Finalizada"))
 
 TEXTOS = {
     "ABERTO": ("Recebido", "Recebemos o seu chamado",
                "A equipe de TI vai analisar o pedido. Você recebe um novo aviso quando o atendimento começar."),
     "EM_ATENDIMENTO": ("Em andamento", "Seu chamado está em andamento",
                        "A equipe de TI começou o atendimento. Você pode acompanhar tudo pelo portal."),
+    # Texto neutro: a espera pode ser de fornecedor, suporte externo, equipamento ou do solicitante.
+    "AGUARDANDO": ("Aguardando", "Seu chamado está aguardando uma atualização",
+                   "Seu chamado está aguardando uma atualização para que o atendimento possa continuar. "
+                   "Você pode acompanhar tudo pelo portal."),
     "RESOLVIDO": ("Finalizado", "Seu chamado foi finalizado",
                   "Se ainda precisar de ajuda com este assunto, abra um novo chamado pelo portal."),
 }
 
-CORES = {  # fundo e texto do selo da etapa (mesmos tons do portal)
-    "ABERTO": ("#eaf3ff", "#175cd3"),
-    "EM_ATENDIMENTO": ("#fff7df", "#8a5a00"),
-    "RESOLVIDO": ("#e9f8f0", "#147a4b"),
+CORES = {  # fundo e texto do selo da etapa (mesma paleta de status do portal)
+    "ABERTO": ("#f1f5f9", "#475569"),
+    "EM_ATENDIMENTO": ("#eff6ff", "#1d4ed8"),
+    "AGUARDANDO": ("#fef9c3", "#854d0e"),
+    "RESOLVIDO": ("#dcfce7", "#15803d"),
 }
+
+# Aguardando é uma pausa do atendimento: na trilha de etapas do e-mail ocupa o lugar de "Em andamento".
+ETAPA_NA_TRILHA = {"AGUARDANDO": ("EM_ATENDIMENTO", "Aguardando")}
 
 # Logos enviadas junto como anexo embutido (cid:): aparecem sem o Outlook pedir para baixar imagens.
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -53,7 +61,7 @@ def _data(valor):
 
 
 def montar(ticket, etapa, detectado_em, *, observacoes=0, marca="cmais"):
-    """Devolve (assunto, texto, html) do aviso da etapa ABERTO, EM_ATENDIMENTO ou RESOLVIDO.
+    """Devolve (assunto, texto, html) do aviso da etapa ABERTO, EM_ATENDIMENTO, AGUARDANDO ou RESOLVIDO.
 
     Com observacoes > 0, o aviso é de observações novas da TI (o texto delas fica só no portal).
     """
@@ -78,12 +86,14 @@ def montar(ticket, etapa, detectado_em, *, observacoes=0, marca="cmais"):
         ("Atualização", _data(detectado_em)),
     ]
     campos = [(nome, valor) for nome, valor in campos if valor]
-    indice = [codigo for codigo, _ in ETAPAS].index(etapa)
+    na_trilha, nome_atual = ETAPA_NA_TRILHA.get(etapa, (etapa, None))
+    indice = [codigo for codigo, _ in ETAPAS].index(na_trilha)
     contexto = {
         "rotulo": rotulo, "titulo": titulo, "explicacao": explicacao,
         "campos": campos, "link": link, "numero": ticket.number,
         "cor_fundo": cor_fundo, "cor_texto": cor_texto,
-        "etapas": [{"nome": nome, "feita": i <= indice, "atual": i == indice} for i, (_, nome) in enumerate(ETAPAS)],
+        "etapas": [{"nome": nome_atual if i == indice and nome_atual else nome, "feita": i <= indice,
+                    "atual": i == indice} for i, (_, nome) in enumerate(ETAPAS)],
         "remetente": getattr(settings, "GRAPH_MAILBOX_ID", ""), "marca": MARCAS.get(marca, MARCAS["cmais"]),
     }
     assunto = f"[Não responder] C+ Service Desk — {ticket.number} — {rotulo}"

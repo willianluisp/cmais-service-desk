@@ -48,7 +48,7 @@ def test_three_stage_notifications_are_deduplicated_and_private(ticket):
     # remain in history, while only start/completion add status notifications.
     assert ticket.events.filter(origin=TicketEvent.Origin.PLANNER_SYNC).count() == 4
     ticket.refresh_from_db()
-    assert ticket.portal_status_label == "Finalizado"
+    assert ticket.portal_status_label == "Finalizada"
     assert ticket.last_planner_sync_at
 
 
@@ -118,8 +118,8 @@ def test_notification_uses_observed_event_status_not_later_ticket_state(ticket):
 
 
 @pytest.mark.parametrize(("internal", "label"), [
-    ("ABERTO", "Aberto"), ("EM_ATENDIMENTO", "Em andamento"),
-    ("AGUARDANDO_SOLICITANTE", "Em andamento"), ("RESOLVIDO", "Finalizado"), ("FECHADO", "Finalizado"),
+    ("ABERTO", "Em aberto"), ("EM_ATENDIMENTO", "Em andamento"),
+    ("AGUARDANDO_SOLICITANTE", "Aguardando"), ("RESOLVIDO", "Finalizada"), ("FECHADO", "Finalizada"),
 ])
 def test_portal_labels_and_timestamps_preserve_legacy_codes(ticket, client, internal, label):
     ticket.status = internal
@@ -143,5 +143,5 @@ def test_htmx_returns_current_status_without_parallel_management(ticket, client,
     response = client.post(f"/chamados/{ticket.pk}/sincronizar/", HTTP_HX_REQUEST="true")
     assert response.status_code == 200
     assert b'hx-swap-oob="true"' in response.content
-    assert "Finalizado" in response.content.decode()
+    assert "Finalizada" in response.content.decode()
     assert client.post(f"/chamados/{ticket.pk}/status/", {"status": "ABERTO"}).status_code == 404
