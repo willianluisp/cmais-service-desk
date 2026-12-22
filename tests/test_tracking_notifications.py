@@ -39,13 +39,16 @@ def test_three_stage_notifications_are_deduplicated_and_private(ticket):
     assert len(notices) == 3
     assert all(n.recipient == "owner@example.test" for n in notices)
     assert [n.subject.rsplit(" — ", 1)[1] for n in notices] == ["Recebido", "Em andamento", "Finalizado"]
-    assert all("Private" not in n.body_text + n.subject for n in notices)
+    assert all(n.subject.startswith("[Não responder] C+ Service Desk — ") for n in notices)
+    # O assunto do chamado entra no e-mail (o solicitante já o conhece); a descrição nunca.
+    assert all("Private description" not in n.body_text + n.body_html + n.subject for n in notices)
+    assert all("Private title" in n.body_text and "Private title" in n.body_html for n in notices)
     assert all("http://localhost:8010/chamados/" in n.body_text for n in notices)
     # Initial bucket detection, start, progress-only change, completion: all
     # remain in history, while only start/completion add status notifications.
     assert ticket.events.filter(origin=TicketEvent.Origin.PLANNER_SYNC).count() == 4
     ticket.refresh_from_db()
-    assert ticket.portal_status_label == "Finalizado"
+    assert ticket.portal_status_label == "Finalizada"
     assert ticket.last_planner_sync_at
 
 
@@ -53,8 +56,10 @@ def test_no_email_is_invented_for_unregistered_employee(ticket):
     ticket.requester.email = ""
     ticket.requester.save(update_fields=["email"])
     NotificationOutbox.objects.all().delete()
-    assert enqueue_event(ticket.events.get(event_type="CREATED")) == []
-    assert not NotificationOutbox.objects.exists()
+    # Nenhum destinatário é inventado: o aviso vai só para a TI, com o motivo.
+    alerta, = enqueue_event(ticket.events.get(event_type="CREATED"))
+    assert alerta.recipient == "unauthorized@example.test" and alerta.template_key == "alerta-destinatario-v1"
+    assert "não tem e-mail válido no cadastro" in alerta.body_text
 
 
 def test_pending_notifications_are_not_consumed_when_disabled(ticket, monkeypatch, settings):
@@ -113,8 +118,8 @@ def test_notification_uses_observed_event_status_not_later_ticket_state(ticket):
 
 
 @pytest.mark.parametrize(("internal", "label"), [
-    ("ABERTO", "Aberto"), ("EM_ATENDIMENTO", "Em andamento"),
-    ("AGUARDANDO_SOLICITANTE", "Em andamento"), ("RESOLVIDO", "Finalizado"), ("FECHADO", "Finalizado"),
+    ("ABERTO", "Em aberto"), ("EM_ATENDIMENTO", "Em andamento"),
+    ("AGUARDANDO_SOLICITANTE", "Aguardando"), ("RESOLVIDO", "Finalizada"), ("FECHADO", "Finalizada"),
 ])
 def test_portal_labels_and_timestamps_preserve_legacy_codes(ticket, client, internal, label):
     ticket.status = internal
@@ -138,5 +143,5 @@ def test_htmx_returns_current_status_without_parallel_management(ticket, client,
     response = client.post(f"/chamados/{ticket.pk}/sincronizar/", HTTP_HX_REQUEST="true")
     assert response.status_code == 200
     assert b'hx-swap-oob="true"' in response.content
-    assert "Finalizado" in response.content.decode()
+    assert "Finalizada" in response.content.decode()
     assert client.post(f"/chamados/{ticket.pk}/status/", {"status": "ABERTO"}).status_code == 404

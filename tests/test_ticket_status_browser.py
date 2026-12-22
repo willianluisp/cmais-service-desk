@@ -20,7 +20,14 @@ def test_ticket_status_browser(live_server, client, django_user_model):
         planner_task_id="task", planner_plan_id="plan",
         planner_assignee_ids=["11111111-1111-4111-8111-111111111111"],
         planner_assignee_names=["Ana Contadora"],
+        status=Ticket.Status.AGUARDANDO_SOLICITANTE, planner_percent_complete=40,
     )
+    # Um chamado em cada status para conferir cores e contadores na listagem e no início.
+    for number, status in (("SD-UI-ABERTO", "ABERTO"), ("SD-UI-ANDAMENTO", "EM_ATENDIMENTO"),
+                           ("SD-UI-FINALIZADA", "RESOLVIDO")):
+        Ticket.objects.create(number=number, title=f"Solicitação fictícia {status.lower()}",
+                              description="Banco descartável pytest.", requester=owner,
+                              category=ticket.category, status=status)
     client.force_login(owner)
     root = Path(__file__).resolve().parents[1]
     environment = {

@@ -18,6 +18,7 @@ def home(request):
             "active_page": "home", "ticket_total": tickets.count(),
             "ticket_open": tickets.filter(status=Ticket.Status.ABERTO).count(),
             "ticket_progress": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["EM_ATENDIMENTO"]).count(),
+            "ticket_waiting": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["AGUARDANDO"]).count(),
             "ticket_resolved": tickets.filter(status__in=Ticket.PORTAL_STATUS_GROUPS["RESOLVIDO"]).count(),
             "recent_tickets": tickets.select_related("category")[:5],
             "quick_forms": available_forms(request.user)[:3],
@@ -30,8 +31,11 @@ def home(request):
 @never_cache
 def account(request):
     """Read-only presentation of the current user's own existing account data."""
+    from apps.accounts.backends import password_managed_by_directory
+
     return render(request, "accounts/account.html", {
         "active_page": "account", "account_groups": request.user.groups.order_by("name"),
+        "password_managed_by_directory": password_managed_by_directory(request.user),
     })
 
 

@@ -8,7 +8,8 @@ token delegado existente (`Tasks.ReadWrite` já consentido). Nenhuma nova
 permissão é solicitada por esta alteração.
 
 Mapeamento: Tarefas pendentes → ABERTO; Desenvolvendo → EM_ATENDIMENTO;
-Finalizada → RESOLVIDO. Os IDs são os persistidos em PlannerConfiguration.
+Aguardando (opcional) → AGUARDANDO_SOLICITANTE; Finalizada → RESOLVIDO. Os IDs são os
+persistidos em PlannerConfiguration. Veja [status Aguardando](planner-waiting-status.md).
 
 Um 404 isolado não oculta chamados. A aplicação exige: vínculo com o plano
 configurado, consulta de buckets bem-sucedida, ausência na listagem completa

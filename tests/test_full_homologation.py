@@ -113,7 +113,7 @@ def test_full_homologation_with_failures_and_recovery(environment, monkeypatch, 
     assert ticket.attachments.count() == 1
     assert not AttachmentPublication.objects.exists()
     assert ticket.events.get(event_type="CREATED")
-    assert "Aberto" in client.get(response.url).content.decode()
+    assert "Em aberto" in client.get(response.url).content.decode()
     assert NotificationOutbox.objects.count() == 1
 
     # 429 or an accepted POST followed by timeout; original ticket survives.
@@ -158,9 +158,9 @@ def test_full_homologation_with_failures_and_recovery(environment, monkeypatch, 
     monkeypatch.setattr("apps.planner_integration.views.enforce_rate_limit", lambda *args: None)
     sync_url = f"/chamados/{ticket.pk}/sincronizar/"
     for bucket, percent, label in [
-        ("simulated-pending", 0, "Aberto"),
+        ("simulated-pending", 0, "Em aberto"),
         ("simulated-working", 40, "Em andamento"),
-        ("simulated-finished", 100, "Finalizado"),
+        ("simulated-finished", 100, "Finalizada"),
     ]:
         simulator.tasks["simulated-task"].update(bucketId=bucket, percentComplete=percent)
         if percent == 40:

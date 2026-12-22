@@ -87,7 +87,26 @@ class ManagedGroupAdmin(GroupAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
+        before = set(form.instance.user_set.values_list('pk', flat=True))
         form.instance.user_set.set(form.cleaned_data['users'])
+        after = {user.pk for user in form.cleaned_data['users']}
+        _audit_group_members(request.user, form.instance, before, after)
+
+    @transaction.atomic
+    def delete_model(self, request, obj):
+        members = set(obj.user_set.values_list('pk', flat=True))
+        _audit_group_members(request.user, obj, members, set())
+        super().delete_model(request, obj)
+
+
+def _audit_group_members(actor, group, before, after):
+    """Quem entrou e quem saiu pela tela do grupo: remoção intencional não é desfeita depois."""
+    from .default_group import GROUP_MEMBERS_ACTION
+
+    for user_id, change in [(pk, 'removed') for pk in sorted(before - after)] + \
+            [(pk, 'added') for pk in sorted(after - before)]:
+        AccountAudit.objects.create(actor=actor, target_id=user_id, action=GROUP_MEMBERS_ACTION,
+                                    changes={'group': group.name, 'change': change})
 
 
 class EmployeeAdmin(UserAdmin):

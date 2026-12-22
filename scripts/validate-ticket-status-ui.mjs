@@ -115,8 +115,42 @@ try {
   await until(`document.querySelector('#planner-feedback').textContent.includes('temporariamente indisponível')`);
   await until(`!document.querySelector('#planner-status button').disabled`);
   assert.ok(await evaluate(`document.querySelector('#ticket-status-label').textContent.length > 0`));
+  // Paleta dos status: ponto na cor base, texto no tom escuro (contraste AA).
+  const palette = {ABERTO:['rgb(100, 116, 139)','rgb(71, 85, 105)','Em aberto'],
+    EM_ATENDIMENTO:['rgb(59, 130, 246)','rgb(29, 78, 216)','Em andamento'],
+    AGUARDANDO_SOLICITANTE:['rgb(234, 179, 8)','rgb(133, 77, 14)','Aguardando'],
+    RESOLVIDO:['rgb(34, 197, 94)','rgb(21, 128, 61)','Finalizada']};
+  const colorsOf = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(e =>
+    [e.dataset.status, getComputedStyle(e, '::before').backgroundColor, getComputedStyle(e).color, e.textContent.trim()])`);
+  await call('Emulation.setDeviceMetricsOverride', {width:1440, height:1100, deviceScaleFactor:1, mobile:false});
+  for (const [status, dot, ink, label] of await colorsOf('#ticket-status-label, .ticket-progress-status')) {
+    assert.deepEqual([dot, ink], palette[status].slice(0, 2), 'Detail status colors');
+    assert.equal(label, 'Aguardando');
+  }
+  assert.ok(await evaluate(`document.querySelector('.ticket-progress-message').textContent.includes('aguardando uma atualização')`));
+  await navigate('/chamados/');
+  const badges = await colorsOf('.ticket-table .ticket-status');
+  assert.equal(badges.length, 4);
+  for (const [status, dot, ink, label] of badges) assert.deepEqual([dot, ink, label], palette[status], 'List badge ' + status);
+  const counters = await evaluate(`[...document.querySelectorAll('.ticket-stats article')].map(e => [e.dataset.status, getComputedStyle(e).borderLeftColor, e.textContent.trim()])`);
+  assert.deepEqual(counters.map(([status, border]) => border), counters.map(([status]) => palette[status][0]));
+  assert.deepEqual(counters.map(([, , text]) => text), ['1Em aberto', '1Em andamento', '1Aguardando', '1Finalizada']);
+  await screenshot('list-1440');
+  await navigate('/');
+  const stats = await evaluate(`[...document.querySelectorAll('.stat[data-status]')].map(e => [e.dataset.status, getComputedStyle(e.querySelector('.stat-icon')).color, e.textContent.trim()])`);
+  assert.deepEqual(stats.map(([status, ink]) => ink), stats.map(([status]) => palette[status][1]));
+  assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+  await screenshot('home-1440');
+  for (const width of [390, 320]) {
+    await call('Emulation.setDeviceMetricsOverride', {width, height:900, deviceScaleFactor:1, mobile:true});
+    for (const page of ['/', '/chamados/']) {
+      await navigate(page);
+      assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false, 'Fits ' + page + ' at ' + width);
+      await screenshot((page === '/' ? 'home-' : 'list-') + width);
+    }
+  }
   assert.equal(errors.length, 0, JSON.stringify(errors));
-  console.log('Status UI passed: 1440/390/320px, primary action, refresh icon, nearby status, no overflow, API error feedback.');
+  console.log('Status UI passed: 1440/390/320px, primary action, refresh icon, nearby status, no overflow, API error feedback, status palette.');
 } finally {
   socket?.close(); browser.kill();
 }

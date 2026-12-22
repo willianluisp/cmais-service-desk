@@ -331,6 +331,9 @@ def derive_status(percent, bucket):
         return Ticket.Status.EM_ATENDIMENTO
     if bucket == bucket_id("PLANNER_INTAKE_BUCKET_ID"):
         return Ticket.Status.ABERTO
+    if bucket == bucket_id("PLANNER_WAITING_BUCKET_ID"):
+        # Concluir a tarefa encerra a espera, mesmo que ela continue na coluna Aguardando.
+        return Ticket.Status.RESOLVIDO if percent == 100 else Ticket.Status.AGUARDANDO_SOLICITANTE
     if percent == 100:
         return Ticket.Status.RESOLVIDO
     mapped = getattr(settings, "PLANNER_BUCKET_STATUS_MAP", {}).get(bucket)
@@ -540,6 +543,14 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
         current.sync_state = Ticket.SyncState.SYNCED
         current.sync_error_code = ""
         current.planner_etag = data.get("@odata.etag", "")
+        # Mesma coluna e mesmo percentual no Planner, mas outro status: a tarefa não mudou,
+        # mudou o mapeamento dos buckets (ex.: o bucket Aguardando acabou de ser configurado).
+        # O status é corrigido e fica no histórico, sem e-mail ao solicitante.
+        reclassified = (
+            status != current.status
+            and current.planner_bucket_id == data["bucketId"]
+            and current.planner_percent_complete == data["percentComplete"]
+        )
         if changed:
             previous_status = current.status
             current.status = status
@@ -576,9 +587,11 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
                     sort_keys=True,
                 ).encode()
             ).hexdigest()
-            summary = (
-                "Mudança detectada no Planner. Estado atual: " + current.get_status_display() + "."
-            )
+            if reclassified:
+                summary = ("Status ajustado à configuração das colunas do Planner. Estado atual: "
+                           + current.portal_status_label + ".")
+            else:
+                summary = "Mudança detectada no Planner. Estado atual: " + current.portal_status_label + "."
             event, _ = TicketEvent.objects.get_or_create(
                 idempotency_key="planner:" + digest,
                 defaults={
@@ -594,6 +607,7 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
                         "due_at": current.planner_due_at.isoformat() if current.planner_due_at else None,
                         "checklist_completed": current.planner_checklist_completed,
                         "checklist_total": current.planner_checklist_total,
+                        **({"reclassified": True} if reclassified else {}),
                     },
                     "summary": summary,
                     "detected_at": now,

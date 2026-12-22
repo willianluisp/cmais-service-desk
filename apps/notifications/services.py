@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -21,6 +22,9 @@ from apps.planner_integration.client import (
 )
 
 from .models import NotificationOutbox
+from .recipients import ad_ativo
+
+logger = logging.getLogger(__name__)
 
 
 class ProviderDisabled(Exception):
@@ -44,41 +48,60 @@ def enqueue_event(event):
     from apps.tickets.models import Ticket
 
     if event.event_type == "CREATED":
-        stage, label, text_intro = "ABERTO", "Recebido", "Seu chamado foi recebido pelo C+ Service Desk."
+        stage = "ABERTO"
     elif event.event_type == "PLANNER_CHANGED":
         stage = Ticket.portal_status_for(event.payload.get("status"))
         previous = Ticket.portal_status_for(event.payload.get("previous_status"))
         if not stage or stage == previous or stage == "ABERTO":
             return []
-        label = Ticket.PORTAL_STATUS_LABELS[stage]
-        text_intro = f"Seu chamado está {label.lower()}, conforme atualização identificada no Planner."
+        # Ajuste de mapeamento (a tarefa não mudou no Planner) fica só no histórico; e a volta
+        # de Aguardando para Em andamento não repete o aviso de início do atendimento.
+        if event.payload.get("reclassified") or (stage == "EM_ATENDIMENTO" and previous == "AGUARDANDO"):
+            return []
     else:
         return []
-    recipients = {ticket.requester.email}
-    rows = []
-    for recipient in sorted(recipients):
-        try:
-            validate_email(recipient)
-        except ValidationError:
-            continue
-        recipient = recipient.casefold()
-        key = hashlib.sha256(f"{event.pk}:{recipient}:email:ticket-event-v1".encode()).hexdigest()
+    from .email_layout import montar
+
+    from .recipients import marca
+
+    subject, text, html = montar(ticket, stage, event.detected_at, marca=marca(ticket.requester))
+    # v2: destinatário pelo login no AD (as chaves v1 antigas não bloqueiam o reenvio de hoje).
+    return _enqueue_for_requester(ticket, f"{event.pk}:{{recipient}}:email:ticket-event-v2", subject, text, html, event=event)
+
+
+ALERT_TEMPLATE = "alerta-destinatario-v1"
+
+
+def _enqueue_for_requester(ticket, key_pattern, subject, text, html, *, event=None, template_key="ticket-event-v1"):
+    """Enfileira para o solicitante (e-mail do AD pelo login). Sem destinatário, avisa a TI com o motivo."""
+    from .recipients import destinatarios_ti, destino
+
+    recipient, motivo = destino(ticket.requester)
+    if recipient:
+        alvo = [(recipient, template_key, subject, text, html, key_pattern)]
+    else:
+        alerta = (f"O aviso \"{subject}\" não foi enviado ao solicitante: {motivo}. "
+                  f"Confira a conta no AD (login: {ticket.requester.username}).")
         link = f"{settings.PORTAL_BASE_URL.rstrip('/')}/chamados/{ticket.pk}/"
-        text = (
-            f"{text_intro}\nProtocolo: {ticket.number}.\n"
-            f"Estado: {Ticket.PORTAL_STATUS_LABELS[stage]}.\n"
-            f"Atualização identificada em: {timezone.localtime(event.detected_at).strftime('%d/%m/%Y %H:%M')}.\n"
-            f"Consulte o portal autenticado: {link}"
-        )
+        alerta_html = (f"<p style=\"font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#172033\">{escape(alerta)}</p>"
+                       f"<p style=\"font-family:'Segoe UI',Arial,sans-serif;font-size:14px\"><a href=\"{escape(link)}\">Abrir o chamado {escape(ticket.number)}</a></p>")
+        assunto = f"[Não responder] C+ Service Desk — {ticket.number} — e-mail do solicitante não encontrado"
+        alvo = [(ti, ALERT_TEMPLATE, assunto, f"{alerta}\n{link}", alerta_html, key_pattern + ":alerta")
+                for ti in destinatarios_ti()]
+        logger.warning("Aviso do chamado %s redirecionado à TI: %s", ticket.number, motivo)
+    rows = []
+    for destinatario, modelo, assunto, texto, corpo, padrao in alvo:
+        key = hashlib.sha256(padrao.format(recipient=destinatario).encode()).hexdigest()
         row, _ = NotificationOutbox.objects.get_or_create(
             idempotency_key=key,
             defaults={
                 "event": event,
                 "ticket": ticket,
-                "recipient": recipient,
-                "subject": f"C+ Service Desk — {ticket.number} — {label}",
-                "body_text": text,
-                "body_html": "<p>" + escape(text).replace("\n", "<br>") + "</p>",
+                "recipient": destinatario,
+                "template_key": modelo,
+                "subject": assunto,
+                "body_text": texto,
+                "body_html": corpo,
             },
         )
         rows.append(row)
@@ -115,6 +138,27 @@ def deliver_local(notice):
         raise RuntimeError("delivery failed")
 
 
+def _inline_attachments(html):
+    """Logo embutida (cid:) quando o HTML a usa. Sem o arquivo, o e-mail sai sem a imagem."""
+    import base64
+
+    from .email_layout import MARCAS
+
+    anexos = []
+    for marca in MARCAS.values():
+        if f"cid:{marca['cid']}" not in html:
+            continue
+        try:
+            conteudo = marca["arquivo"].read_bytes()
+        except OSError:
+            continue
+        anexos.append({
+            "@odata.type": "#microsoft.graph.fileAttachment", "name": marca["arquivo"].name, "contentType": "image/png",
+            "contentBytes": base64.b64encode(conteudo).decode(), "isInline": True, "contentId": marca["cid"],
+        })
+    return anexos
+
+
 def deliver_graph(notice, *, opener=None):
     """Submit through Outlook/Graph; HTTP 202 means accepted, not delivered."""
     if (notice.ticket_id and notice.ticket.is_sensitive) or (notice.event_id and notice.event.ticket.is_sensitive):
@@ -141,6 +185,9 @@ def deliver_graph(notice, *, opener=None):
         },
         "saveToSentItems": False,
     }
+    anexos = _inline_attachments(payload["message"]["body"]["content"])
+    if anexos:
+        payload["message"]["attachments"] = anexos
     request = Request(
         "https://graph.microsoft.com/v1.0/users/" + quote(settings.GRAPH_MAILBOX_ID, safe="") + "/sendMail",
         data=json.dumps(payload, separators=(",", ":")).encode(),
@@ -198,7 +245,9 @@ def process_pending(*, limit=50, provider=None):
                 continue
             notice.attempts += 1
             try:
-                if notice.ticket_id and notice.recipient.casefold() != notice.ticket.requester.email.casefold():
+                # Com o login pelo AD o destinatário veio do AD (não do cadastro) e o alerta vai para a TI.
+                if (notice.ticket_id and notice.template_key != ALERT_TEMPLATE and not ad_ativo()
+                        and notice.recipient.casefold() != notice.ticket.requester.email.casefold()):
                     raise DeliveryError("RECIPIENT_CHANGED")
                 (provider or deliver_local)(notice)
             except ProviderDisabled:

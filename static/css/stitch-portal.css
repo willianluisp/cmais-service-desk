@@ -9,6 +9,8 @@ h2 { color: var(--navy); }
 .sidebar { width: 252px; padding: 23px 13px 16px; height: 100dvh; background: var(--navy); color: #c5d1e2; position: fixed; inset: 0 auto 0 0; border: 0; z-index: 20; overflow-y: auto; }
 .sidebar .brand { display: block; width: auto; max-width: none; padding: 0; margin: 2px 11px 22px; }
 .brand > img { display: block; width: 100%; height: auto; background: #fff; padding: 9px; border-radius: 8px; }
+/* A logo da Soluções é mais alta: mesma altura visual da logo da C+. */
+.brand > img.marca-solucoes { padding: 9px 30px; }
 .brand-service { display: block; border: 0; color: #fff; letter-spacing: 0; font-size: 17px; font-weight: 750; padding: 0; margin-top: 12px; }
 .brand-service > span { display: block; font-size: 10px; color: #b0c3da; font-weight: 400; letter-spacing: .2px; margin-top: 2px; }
 .nav-label { color: #a3b6cf; font-size: 10px; text-transform: uppercase; padding: 0; margin: 14px 13px 9px; }
@@ -61,7 +63,7 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .hero-action .button { margin: 0; }
 .hero-icon .ui-icon { width: 55px; height: 55px; stroke-width: 1.35; }
 .stat-icon .ui-icon { width: 20px; height: 20px; }
-.stitch-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stitch-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .stitch-stats .stat { background: #fff; }
 .stat small { color: #586d82; }
 .section-grid > * { min-width: 0; }
@@ -75,9 +77,21 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .shortcut small { font-size: 11px; color: #586d82; }
 .ticket-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; background: #edf1f5; border-radius: 6px; padding: 5px 9px; color: #53687d; }
 .ticket-status::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-.ticket-status[data-status=ABERTO] { background: var(--amberbg); color: #835016; }
-.ticket-status:is([data-status=EM_ATENDIMENTO], [data-status=AGUARDANDO_SOLICITANTE]) { background: var(--blue2); color: #1f5cab; }
-.ticket-status:is([data-status=RESOLVIDO], [data-status=FECHADO]), .state-active { background: var(--greenbg); color: #116751; }
+/* Paleta dos status do chamado: a cor base marca indicadores (ponto, ícone, borda, barra);
+   o tom escuro sobre o fundo claro garante contraste AA no texto. */
+:root {
+  --status-open: #64748b; --status-open-ink: #475569; --status-open-bg: #f1f5f9;
+  --status-progress: #3b82f6; --status-progress-ink: #1d4ed8; --status-progress-bg: #eff6ff;
+  --status-waiting: #eab308; --status-waiting-ink: #854d0e; --status-waiting-bg: #fef9c3;
+  --status-done: #22c55e; --status-done-ink: #15803d; --status-done-bg: #dcfce7;
+}
+[data-status=ABERTO] { --status: var(--status-open); --status-ink: var(--status-open-ink); --status-bg: var(--status-open-bg); }
+[data-status=EM_ATENDIMENTO] { --status: var(--status-progress); --status-ink: var(--status-progress-ink); --status-bg: var(--status-progress-bg); }
+[data-status=AGUARDANDO_SOLICITANTE] { --status: var(--status-waiting); --status-ink: var(--status-waiting-ink); --status-bg: var(--status-waiting-bg); }
+:is([data-status=RESOLVIDO], [data-status=FECHADO]) { --status: var(--status-done); --status-ink: var(--status-done-ink); --status-bg: var(--status-done-bg); }
+.ticket-status[data-status] { background: var(--status-bg); color: var(--status-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status) 35%, transparent); }
+.ticket-status[data-status]::before { width: 7px; height: 7px; background: var(--status); }
+.state-active { background: var(--greenbg); color: #116751; }
 .ticket-table { font-size: 12px; }
 .ticket-table thead th { background: #f7f9fb; text-transform: uppercase; font-size: 10px; letter-spacing: .45px; padding: 14px 17px; }
 .ticket-table td, .ticket-table th[scope=row] { font-size: 12px; padding: 15px 17px; }
@@ -88,6 +102,9 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .ticket-stats { padding: 18px; background: #fff; }
 .ticket-stats strong { color: var(--navy); font-size: 25px; }
 .ticket-stats span { font-size: 12px; }
+.ticket-stats article[data-status] { padding-left: 12px; border-left: 4px solid var(--status); }
+.stat[data-status] { box-shadow: inset 4px 0 0 var(--status), var(--shadow); }
+.stat[data-status] .stat-icon { background: var(--status-bg); color: var(--status-ink); }
 .catalog-grid { display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--shadow); }
 .catalog-grid .ticket-section { display: flex; gap: 13px; align-items: center; padding: 15px; border-radius: 11px; box-shadow: none; }
 .catalog-grid h2 { margin: 0; font-size: 14px; flex: 1; }
@@ -191,7 +208,7 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .login-form .lead { font-size: 13px; color: #586d82; }
 .first-access-page .first-access-card { box-shadow: var(--shadow); border-radius: 17px; }
 .error-page { padding-top: 40px; }
-@media (max-width: 1180px) { .stitch-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .wizard-aside { display: none; } }
+@media (max-width: 1180px) { .stitch-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .stitch-stats .stat-total { grid-column: 1 / -1; } .wizard-aside { display: none; } }
 @media (max-width: 820px) {
   .workspace { margin-left: 0; }
   .sidebar { position: static; width: 100%; height: auto; transform: none; }
@@ -247,8 +264,8 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .ticket-back-button { font-size: 15px; padding: 13px 22px; min-height: 48px; }
 .ticket-progress-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .ticket-progress-status { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; background: var(--amberbg); color: #835016; }
-.ticket-progress-status:is([data-status=EM_ATENDIMENTO], [data-status=AGUARDANDO_SOLICITANTE]) { background: var(--blue2); color: #1f5cab; }
-.ticket-progress-status:is([data-status=RESOLVIDO], [data-status=FECHADO]) { background: var(--greenbg); color: var(--green); }
+.ticket-progress-status[data-status] { gap: 7px; background: var(--status-bg); color: var(--status-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status) 35%, transparent); }
+.ticket-progress-status[data-status]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--status); flex-shrink: 0; }
 .ticket-progress-status strong { font-weight: 650; }
 .ticket-progress-percent { font-size: 30px; font-weight: 750; color: var(--navy); letter-spacing: -.5px; }
 .ticket-progress-bar { display: block; width: 100%; height: 12px; margin: 12px 0 8px; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); color: var(--blue); -webkit-appearance: none; appearance: none; }
@@ -257,6 +274,12 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .ticket-progress-bar::-moz-progress-bar { background: var(--blue); border-radius: 999px; }
 .ticket-progress-bar[value="100"]::-webkit-progress-value { background: var(--green); }
 .ticket-progress-bar[value="100"]::-moz-progress-bar { background: var(--green); }
+.ticket-progress:has(.ticket-progress-status[data-status]) .ticket-progress-bar { --bar: var(--status-progress); }
+.ticket-progress:has(.ticket-progress-status[data-status=ABERTO]) .ticket-progress-bar { --bar: var(--status-open); }
+.ticket-progress:has(.ticket-progress-status[data-status=AGUARDANDO_SOLICITANTE]) .ticket-progress-bar { --bar: var(--status-waiting); }
+.ticket-progress:has(.ticket-progress-status:is([data-status=RESOLVIDO], [data-status=FECHADO])) .ticket-progress-bar { --bar: var(--status-done); }
+.ticket-progress:has(.ticket-progress-status[data-status]) .ticket-progress-bar::-webkit-progress-value { background: var(--bar); }
+.ticket-progress:has(.ticket-progress-status[data-status]) .ticket-progress-bar::-moz-progress-bar { background: var(--bar); }
 .ticket-block { margin: 0 0 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .ticket-block:last-child { margin-bottom: 0; }
 .detail-grid .ticket-block h2 { font-size: 14px; font-weight: 700; color: var(--navy); margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }

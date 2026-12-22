@@ -56,6 +56,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.accounts.permissions.portal_access",
                 "apps.planner_integration.observations.context",
+                "apps.accounts.branding.contexto",
             ],
         },
     },
@@ -135,6 +136,11 @@ DEFAULT_FROM_EMAIL = "nao-responda@example.invalid"
 
 # A Fase 1 não carrega configurações de integração ou backends externos.
 LDAP_ENABLED = False
+LDAP_ROLE_SOURCE = "ad"
+LDAP_ACCESS_GROUP_DN = ""
+LDAP_AUTO_CREATE_BASE = ""
+LDAP_DEFAULT_GROUP_ENABLED = False
+LDAP_LOCAL_SUPERUSER_FALLBACK = False
 # A single approval is required in addition to each narrow integration flag.
 # This keeps a copied environment from silently reaching Microsoft 365.
 MICROSOFT_GRAPH_APPROVED = env.bool("MICROSOFT_GRAPH_APPROVED", default=False)
@@ -165,6 +171,7 @@ PLANNER_PLAN_ID = env("GRAPH_PLAN_ID", default="")
 PLANNER_INTAKE_BUCKET_ID = env("PLANNER_BUCKET_ENTRADA_ID", default="")
 PLANNER_COMPLETED_BUCKET_ID = env("PLANNER_BUCKET_CONCLUIDO_ID", default="")
 PLANNER_IN_PROGRESS_BUCKET_ID = env("PLANNER_BUCKET_EM_ANDAMENTO_ID", default="")
+PLANNER_WAITING_BUCKET_ID = env("PLANNER_BUCKET_AGUARDANDO_ID", default="")
 PLANNER_BUCKET_STATUS_MAP = {}
 PLANNER_SYNC_MIN_INTERVAL = env.int("PLANNER_SYNC_MIN_INTERVAL", default=15)
 GRAPH_TENANT_ID = env("GRAPH_TENANT_ID", default="")
@@ -185,6 +192,8 @@ GRAPH_MAILBOX_ID = env("GRAPH_MAILBOX_ID", default="")
 NOTIFICATIONS_PROVIDER = env("NOTIFICATIONS_PROVIDER", default="console")
 NOTIFICATIONS_MAX_ATTEMPTS = 5
 NOTIFICATIONS_TI_RECIPIENTS = env.list("NOTIFICATIONS_TI_RECIPIENTS", default=[])
+# Grupo do AD (DN) de quem atende a C+ Soluções: esses solicitantes recebem o e-mail com a marca da Soluções.
+EMAIL_SOLUCOES_GROUP_DN = env("EMAIL_SOLUCOES_GROUP_DN", default="")
 
 CELERY_BEAT_SCHEDULE = {
     'cleanup-deleted-ticket-files': {

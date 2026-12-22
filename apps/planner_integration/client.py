@@ -50,6 +50,11 @@ def retry_after_seconds(value):
     return max(1, min(seconds, 86400))
 
 
+# Uma página da lista de tarefas do plano passa de 64 KB a partir de ~40 tarefas (cada uma ~1,5 KB),
+# e sem isso todo chamado novo travava em INVALID_PAYLOAD antes de criar o cartão.
+LIST_MAX_BYTES = 8 * 1024 * 1024
+DETAILS_MAX_BYTES = 1024 * 1024
+
 class GraphClient:
     def __init__(self, *, token_provider: TokenProvider, opener=None, timeout=8):
         self.token_provider = token_provider
@@ -119,7 +124,7 @@ class GraphClient:
         url = 'https://graph.microsoft.com/v1.0/me/planner/plans'
         plans = []
         for _ in range(100):
-            data = self._request_json(url)
+            data = self._request_json(url, max_bytes=LIST_MAX_BYTES)
             if not isinstance(data, dict) or not isinstance(data.get('value'), list):
                 raise PlannerError('INVALID_PAYLOAD', 'Lista de planos inválida.')
             for plan in data['value']:
@@ -142,7 +147,7 @@ class GraphClient:
         )
         tasks = []
         for _ in range(100):
-            data = self._request_json(url)
+            data = self._request_json(url, max_bytes=LIST_MAX_BYTES)
             if not isinstance(data, dict) or not isinstance(data.get("value"), list):
                 raise PlannerError("INVALID_PAYLOAD", "Resposta do Planner inválida.")
             tasks.extend(data["value"])
@@ -164,14 +169,15 @@ class GraphClient:
         return self._request_json(
             "https://graph.microsoft.com/v1.0/planner/tasks/"
             + quote(task_id, safe="")
-            + "/details"
+            + "/details",
+            max_bytes=DETAILS_MAX_BYTES,
         )
 
     def list_plan_buckets(self, plan_id):
         url = "https://graph.microsoft.com/v1.0/planner/plans/" + quote(plan_id, safe="") + "/buckets"
         buckets = []
         for _ in range(100):
-            data = self._request_json(url)
+            data = self._request_json(url, max_bytes=LIST_MAX_BYTES)
             if not isinstance(data, dict) or not isinstance(data.get("value"), list):
                 raise PlannerError("INVALID_PAYLOAD", "Resposta de buckets inválida.")
             for bucket in data["value"]:
@@ -208,7 +214,8 @@ class GraphClient:
             extra_headers={"If-Match": etag},
         )
 
-    def _request_json(self, url, *, method="GET", payload=None, extra_headers=None, raw_body=None, content_type=None):
+    def _request_json(self, url, *, method="GET", payload=None, extra_headers=None, raw_body=None, content_type=None,
+                      max_bytes=65536):
         try:
             token = self.token_provider()
         except PlannerError:
@@ -228,10 +235,10 @@ class GraphClient:
         request = Request(url, data=body, method=method, headers=headers)
         try:
             with self.opener(request, timeout=self.timeout) as response:
-                raw = response.read(65537)
+                raw = response.read(max_bytes + 1)
                 if response.status == 204 and method == "PATCH":
                     return {}
-            if len(raw) > 65536:
+            if len(raw) > max_bytes:
                 raise ValueError("payload too large")
             return json.loads(raw)
         except HTTPError as exc:
