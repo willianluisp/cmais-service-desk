@@ -21,6 +21,7 @@ from apps.planner_integration.client import (
     retry_after_seconds,
 )
 
+from .attendance import TI_TEMPLATE
 from .models import NotificationOutbox
 from .recipients import ad_ativo
 
@@ -246,7 +247,7 @@ def process_pending(*, limit=50, provider=None):
             notice.attempts += 1
             try:
                 # Com o login pelo AD o destinatário veio do AD (não do cadastro) e o alerta vai para a TI.
-                if (notice.ticket_id and notice.template_key != ALERT_TEMPLATE and not ad_ativo()
+                if (notice.ticket_id and notice.template_key not in {ALERT_TEMPLATE, TI_TEMPLATE} and not ad_ativo()
                         and notice.recipient.casefold() != notice.ticket.requester.email.casefold()):
                     raise DeliveryError("RECIPIENT_CHANGED")
                 (provider or deliver_local)(notice)

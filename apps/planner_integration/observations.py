@@ -10,6 +10,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils.dateparse import parse_datetime
 
+from apps.tickets.portal_mode import planner_active
+
 from .client import PlannerError, configured_read_client
 from .configuration import selected_plan_id
 from .models import MicrosoftGraphConnection
@@ -20,6 +22,8 @@ GLOBAL_COOLDOWN = 'planner-observations:throttle:v1'
 
 
 def enabled():
+    if not planner_active():  # os comentários do Planner foram copiados para o chamado
+        return False
     try:
         url = urlsplit(settings.PORTAL_BASE_URL)
         isolated = (url.scheme == 'http' and url.hostname in {'localhost', '127.0.0.1'}

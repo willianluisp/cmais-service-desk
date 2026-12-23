@@ -86,6 +86,20 @@ class PlannerTaskProvisioning(models.Model):
         indexes = [models.Index(fields=["state", "available_at"], name="planner_prov_ready_idx")]
 
 
+class PlannerPortalMove(models.Model):
+    """Mudança feita no quadro do portal que ainda precisa chegar ao cartão (ver portal_moves.py)."""
+
+    ticket = models.OneToOneField("tickets.Ticket", on_delete=models.CASCADE, related_name="planner_move")
+    status_pending = models.BooleanField(default=False)
+    priority_pending = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now, db_index=True)
+    settle_until = models.DateTimeField(null=True, blank=True)
+    last_error_code = models.CharField(max_length=50, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class MicrosoftOAuthConfiguration(models.Model):
     """Local confidential-client credential; never an approval or feature flag."""
 

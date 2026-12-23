@@ -74,7 +74,7 @@ class RequestForm(forms.Form):
     submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput, initial=uuid.uuid4)
     form_version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
-    def __init__(self, snapshot, *args, **kwargs):
+    def __init__(self, snapshot, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.snapshot = snapshot
         self.fields["form_version"].initial = snapshot.get("version", 1)
@@ -111,5 +111,7 @@ class RequestForm(forms.Form):
                 field.help_text = (field.help_text + " PDF, PNG ou JPEG válido, até 2 MB.").strip()
             self.fields[f"cf_{item['id']}"] = field
         from apps.sectors.intake import add_global_fields
+        from apps.tickets.portal_intake import add_portal_fields
 
         add_global_fields(self)
+        add_portal_fields(self, actor=actor, schema=snapshot["fields"])

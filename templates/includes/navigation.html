@@ -7,7 +7,12 @@
     <a class="nav-link{% if active_page == 'home' %} is-active{% endif %}" href="{% url 'home' %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>{% include 'includes/icon.html' with name='home' %} Início</a>
     {% if user.is_authenticated %}
     <a class="nav-link{% if active_page == 'new_ticket' %} is-active{% endif %}" href="{% url 'tickets:create' %}" {% if active_page == 'new_ticket' %}aria-current="page"{% endif %}>{% include 'includes/icon.html' with name='plus' %} Abrir solicitação</a>
-    <a class="nav-link{% if active_page == 'tickets' and not is_portal_administrator or active_page == 'tickets' and request.GET.view == 'mine' %} is-active{% endif %}" {% if active_page == 'tickets' and not is_portal_administrator or active_page == 'tickets' and request.GET.view == 'mine' %}aria-current="page"{% endif %} href="{% url 'tickets:list' %}{% if is_portal_administrator %}?view=mine{% endif %}">{% include 'includes/icon.html' with name='ticket' %} Meus chamados</a>
+    <a class="nav-link{% if active_page == 'tickets' and not sees_all_tickets or active_page == 'tickets' and request.GET.view == 'mine' %} is-active{% endif %}" {% if active_page == 'tickets' and not sees_all_tickets or active_page == 'tickets' and request.GET.view == 'mine' %}aria-current="page"{% endif %} href="{% url 'tickets:list' %}{% if sees_all_tickets %}?view=mine{% endif %}">{% include 'includes/icon.html' with name='ticket' %} Meus chamados</a>
+    {% endif %}
+    {% if can_attend_tickets %}
+    <div class="nav-divider"></div><p class="nav-label">Atendimento</p>
+    <a class="nav-link{% if active_page == 'board' %} is-active{% endif %}" {% if active_page == 'board' %}aria-current="page"{% endif %} href="{% url 'tickets:board' %}">{% include 'includes/icon.html' with name='layout' %} Quadro da TI</a>
+    {% if not is_portal_administrator %}<a class="nav-link{% if active_page == 'tickets' and request.GET.view != 'mine' %} is-active{% endif %}" {% if active_page == 'tickets' and request.GET.view != 'mine' %}aria-current="page"{% endif %} href="{% url 'tickets:list' %}">{% include 'includes/icon.html' with name='list' %} Todos os chamados</a>{% endif %}
     {% endif %}
     {% if is_portal_administrator %}
     <div class="nav-divider"></div><p class="nav-label">Gestão</p>

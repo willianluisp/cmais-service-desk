@@ -17,7 +17,16 @@ def is_user_management_admin(user):
 
 
 def portal_access(request):
-    return {'is_portal_administrator': is_portal_admin(request.user),
+    from apps.tickets.permissions import can_attend, sees_all_tickets
+    from apps.tickets.portal_mode import planner_coexists, portal_board_enabled
+
+    board = portal_board_enabled()
+    return {'portal_board': board,
+            'planner_coexists': planner_coexists(),
+            'can_attend_tickets': can_attend(request.user),
+            'sees_all_tickets': sees_all_tickets(request.user),
+            'closed_label': 'Fechado' if board else 'Finalizada',
+            'is_portal_administrator': is_portal_admin(request.user),
             'can_manage_ticket_lifecycle': bool(request.user.is_authenticated and request.user.is_active
                 and request.user.groups.filter(name='ADMIN_PORTAL').exists()),
             'can_manage_users': is_user_management_admin(request.user)}

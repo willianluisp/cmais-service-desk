@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.accounts.permissions import is_portal_admin
 from apps.tickets.models import Ticket
 from apps.tickets.permissions import visible_tickets
+from apps.tickets.portal_mode import planner_active
 
 from .client import PlannerError
 from .delegated_oauth import (
@@ -66,6 +67,8 @@ def _oauth_failure(stage, exc):
 @login_required
 @never_cache
 def synchronize(request, ticket_id):
+    if not planner_active():
+        raise Http404
     get_object_or_404(visible_tickets(request.user, Ticket.objects.all()), pk=ticket_id)
     try:
         enforce_rate_limit(request.user, ticket_id)

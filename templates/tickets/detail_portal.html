@@ -1,0 +1,56 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}{{ ticket.number }}{% endblock %}
+{% block extra_script %}<link rel="stylesheet" href="{% static 'css/board.css' %}">{% endblock %}
+{% block content %}
+<header class="page-heading heading-with-action ticket-detail-heading"><div><p class="eyebrow">DETALHES DO CHAMADO{% if ticket.is_sensitive %} · SOLICITAÇÃO RESTRITA{% endif %}</p><p class="ticket-detail-number">{{ ticket.number }}</p><h1 class="ticket-detail-title">{{ ticket.title }}</h1></div><a class="button button-secondary ticket-back-button" href="{% if can_attend_tickets %}{% url 'tickets:board' %}{% else %}{% url 'tickets:list' %}{% endif %}">{% include 'includes/icon.html' with name='back' %} {% if can_attend_tickets %}Voltar ao quadro{% else %}Voltar aos chamados{% endif %}</a></header>
+<div class="detail-grid"><div>
+<section class="ticket-section detail-card">
+  <div class="detail-badges"><span class="ticket-status" data-status="{{ ticket.status }}">{{ ticket.portal_status_label }}</span><span class="ticket-status">Prioridade {{ ticket.get_priority_display|lower }}</span></div>
+  {% if ticket.closing_note %}<section class="ticket-block ticket-block-text ticket-solution" aria-labelledby="solution-title"><h2 id="solution-title">{% if ticket.closing_kind == "SOLUCAO" %}Solução{% else %}Motivo do fechamento: {{ ticket.get_closing_kind_display|lower }}{% endif %}</h2>{{ ticket.closing_note|linebreaks }}</section>{% endif %}
+  <section class="ticket-block ticket-block-text" aria-labelledby="description-title"><h2 id="description-title">Descrição</h2>{{ ticket.description|linebreaks }}</section>
+  <section class="ticket-block" aria-labelledby="request-info-title"><h2 id="request-info-title">Informações da solicitação</h2><dl class="ticket-block-fields ticket-block-fields-2col">
+    <div><dt>Solicitante</dt><dd>{{ ticket.requester.get_full_name|default:ticket.requester.username }}</dd></div>
+    {% if ticket.opened_by and ticket.opened_by_id != ticket.requester_id %}<div><dt>Aberto por</dt><dd>{{ ticket.opened_by.get_full_name|default:ticket.opened_by.username }}</dd></div>{% endif %}
+    <div><dt>Empresa</dt><dd>{{ ticket.company_name_snapshot|default:"Não informada" }}</dd></div>
+    <div><dt>Departamento</dt><dd>{{ ticket.intake_context.sector_name_snapshot|default:"Não informado" }}</dd></div>
+    <div><dt>Local</dt><dd>{{ ticket.intake_context.service_location|default:"Não informado" }}</dd></div>
+    <div><dt>Afeta</dt><dd>{{ ticket.get_impact_display|default:"Não informado" }}</dd></div>
+    <div><dt>Abertura</dt><dd>{{ ticket.created_at|date:"d/m/Y H:i" }}</dd></div>
+    <div><dt>Atualização</dt><dd>{{ ticket.updated_at|date:"d/m/Y H:i" }}</dd></div>
+  </dl></section>
+  {% include 'tickets/_form_answers.html' %}
+</section>
+<section class="ticket-section" aria-labelledby="conversation-title" id="conversa"><h2 id="conversation-title">Conversa</h2>
+  {% for comment in comments %}<article class="comment"><b>{{ comment.author_label }}</b><small><time datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|date:"d/m/Y H:i" }}</time>{% if comment.external_id %} · copiado do Planner{% endif %}</small>{{ comment.body|linebreaks }}</article>{% empty %}<p class="helptext">Nenhuma mensagem ainda.</p>{% endfor %}
+  {% if actions.message %}{% with form=actions.message %}<form method="post" enctype="multipart/form-data" action="{% url 'tickets:act' ticket.pk 'message' %}" class="ticket-form" data-submit-feedback>{% csrf_token %}{% include 'tickets/_action_fields.html' %}{% if can_attend_tickets %}<p class="helptext">O solicitante lê tudo o que você escrever aqui. Não informe senhas nem dados de acesso.</p>{% endif %}<button class="button button-primary" type="submit" data-loading-label="Enviando…">Enviar</button></form>{% endwith %}{% endif %}
+</section>
+{% if planner_coexists %}{% include 'tickets/_observations.html' %}{% endif %}
+<section class="ticket-section" aria-labelledby="attachments-title"><h2 id="attachments-title">Anexos</h2>{% include 'tickets/_attachments.html' %}</section>
+</div><aside>
+<section class="ticket-section attendance" aria-labelledby="attendance-title"><h2 id="attendance-title">Atendimento</h2>
+  {% if ticket.reopen_requested_at %}<div class="notice notice-warning"><strong>Pedido de reabertura</strong> em {{ ticket.reopen_requested_at|date:"d/m/Y H:i" }}{{ ticket.reopen_request|linebreaks }}{% if not actions.reopen %}<p>A TI vai avaliar e responder aqui.</p>{% endif %}</div>{% endif %}
+  <dl class="ticket-block-fields">
+    <div><dt>Responsável</dt><dd>{{ ticket.responsible_names|join:", "|default:"Ainda sem responsável" }}</dd></div>
+    {% if ticket.waiting_for %}<div><dt>Aguardando</dt><dd>{{ ticket.waiting_for }}</dd></div>{% endif %}
+    {% if ticket.next_action %}<div><dt>Próxima ação</dt><dd>{{ ticket.next_action }}</dd></div>{% endif %}
+    {% if ticket.triaged_by %}<div><dt>Triagem</dt><dd>{{ ticket.triaged_by.get_full_name|default:ticket.triaged_by.username }}, {{ ticket.triaged_at|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+    {% if ticket.closed_at %}<div><dt>Fechamento</dt><dd>{{ ticket.closed_at|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+  </dl>
+  {% if ticket.needs_triage and not actions.triage %}<p class="helptext">Recebemos seu chamado. A TI vai analisar o pedido.</p>{% endif %}
+  {% include 'tickets/_action.html' with name='triage' form=actions.triage title='Fazer a triagem' button='Confirmar triagem' opened=True %}
+  {% include 'tickets/_action.html' with name='reopen' form=actions.reopen title='Aceitar e reabrir' button='Reabrir chamado' opened=True %}
+  {% include 'tickets/_action.html' with name='refuse_reopen' form=actions.refuse_reopen title='Recusar o pedido' button='Recusar reabertura' danger=True %}
+  {% include 'tickets/_action.html' with name='resume' form=actions.resume title='Retomar o atendimento' button='Retomar' %}
+  {% include 'tickets/_action.html' with name='plan' form=actions.plan title='Atualizar próxima ação ou prioridade' button='Salvar' %}
+  {% include 'tickets/_action.html' with name='wait' form=actions.wait title='Colocar em espera' button='Colocar em espera' %}
+  {% include 'tickets/_action.html' with name='transfer' form=actions.transfer title='Trocar o responsável' button='Trocar responsável' %}
+  {% include 'tickets/_action.html' with name='close' form=actions.close title='Fechar o chamado' button='Fechar chamado' %}
+  {% include 'tickets/_action.html' with name='dismiss' form=actions.dismiss title='Fechar sem atender' button='Fechar chamado' danger=True %}
+  {% include 'tickets/_action.html' with name='request_reopen' form=actions.request_reopen title='O problema voltou? Peça a reabertura' button='Pedir reabertura' %}
+  {% if actions.transfer and not actions.close %}<p class="helptext">Só o responsável muda o estado e fecha. Para assumir, troque o responsável para você.</p>{% endif %}
+</section>
+{% if can_attend_tickets and ticket.planner_checklist %}<section class="ticket-section" aria-labelledby="checklist-title"><h2 id="checklist-title">Checklist da TI</h2><form method="post" action="{% url 'tickets:checklist' ticket.pk %}" class="board-checklist">{% csrf_token %}{% for item in ticket.planner_checklist %}<label><input type="checkbox" name="done" value="{{ forloop.counter0 }}"{% if item.is_checked %} checked{% endif %}{% if ticket.is_closed or planner_coexists %} disabled{% endif %}> {{ item.title }}</label>{% endfor %}{% if planner_coexists %}<p class="helptext">Por enquanto, marque os itens no Planner.</p>{% elif not ticket.is_closed %}<button class="button button-secondary" type="submit">Salvar checklist</button>{% endif %}</form></section>{% endif %}
+<section class="ticket-section"><h2>Histórico</h2><ol class="timeline">{% for event in events %}<li><p>{{ event.summary }}</p><small><time datetime="{{ event.detected_at|date:'c' }}">{{ event.detected_at|date:"d/m/Y H:i" }}</time>{% if event.actor %} · {{ event.actor.get_full_name|default:event.actor.username }}{% endif %}</small></li>{% endfor %}</ol></section>
+{% include 'tickets/_maintenance.html' %}
+</aside></div>
+{% endblock %}

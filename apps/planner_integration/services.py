@@ -13,11 +13,13 @@ from django.utils.dateparse import parse_datetime
 from apps.notifications.services import enqueue_event
 from apps.tickets.models import Ticket, TicketEvent
 from apps.tickets.permissions import visible_tickets
+from apps.tickets.portal_mode import planner_coexists
 
 from .client import PlannerError, configured_client, configured_read_client
 from .configuration import automation_enabled, bucket_id, selected_plan_id
 from .jobs import defer_graph
 from .models import PlannerTaskProvisioning
+from .portal_moves import apply_planner_status, ensure_no_move
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +78,8 @@ def _card_description(ticket, correlation_id):
         f"Departamento: {ticket.intake_context.sector_name_snapshot if hasattr(ticket, 'intake_context') else 'Não informado'}\n"
         f"Local do atendimento: {ticket.intake_context.service_location if hasattr(ticket, 'intake_context') else 'Não informado'}\n"
         f"Categoria: {ticket.category}\nPrioridade: {ticket.get_priority_display()}\n"
-        f"Solicitante: {ticket.requester.get_full_name() or ticket.requester.username}\n\n"
+        f"Solicitante: {ticket.requester.get_full_name() or ticket.requester.username}\n"
+        + (f"Afeta: {ticket.get_impact_display()}\n" if ticket.impact else "") + "\n"
     )
     attachment_count = ticket.attachments.count()
     attachment_notice = (
@@ -488,6 +491,7 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
         raise PlannerError("SENSITIVE_TICKET", "Solicitação sensível disponível somente no portal restrito.", status=403)
     if original.planner_deleted_at:
         raise PlannerError('TASK_NOT_LINKED', 'A tarefa foi removida no Planner; o chamado foi restaurado somente no portal.', status=409)
+    ensure_no_move(original.pk)
     graph_client = graph_client or configured_read_client()
     if not original.planner_task_id:
         raise PlannerError(
@@ -524,8 +528,14 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             raise PlannerError(
                 "STALE_RESPONSE", "Chamado atualizado durante a consulta.", status=409
             )
+        ensure_no_move(current.pk)
         status = derive_status(data["percentComplete"], data["bucketId"])
-        if current.status == Ticket.Status.FECHADO:
+        if planner_coexists():
+            # Só um cartão que se moveu no Planner muda o estado definido no portal.
+            unmoved = (current.planner_bucket_id, current.planner_percent_complete) == (data["bucketId"], data["percentComplete"])
+            if unmoved or (current.status == Ticket.Status.FECHADO and status == Ticket.Status.RESOLVIDO):
+                status = current.status
+        elif current.status == Ticket.Status.FECHADO:
             status = current.status
         changed = (current.planner_bucket_id, current.planner_percent_complete, current.status) != (
             data["bucketId"],
@@ -559,6 +569,8 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             current.planner_plan_id = data["planId"]
             for key, value in projection.items():
                 setattr(current, key, value)
+            if planner_coexists() and status != previous_status:
+                fields += apply_planner_status(current, status)
             current.updated_at = now
             current.version += 1
             if status == Ticket.Status.RESOLVIDO and previous_status != status:
