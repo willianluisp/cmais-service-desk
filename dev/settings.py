@@ -17,6 +17,7 @@ MICROSOFT_GRAPH_APPROVED = PLANNER_ENABLED = PLANNER_SYNC_ENABLED = EMAIL_ENABLE
 PLANNER_OBSERVATIONS_ENABLED = GRAPH_DELEGATED_OAUTH_ENABLED = False
 GRAPH_CLIENT_SECRET = GRAPH_TOKEN_ENCRYPTION_KEY = ""
 NOTIFICATIONS_PROVIDER = "console"
+TI_CONTACTS = ["Bruno Fictício", "Carla Fictícia", "Diana Fictícia"]
 EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 AUTHENTICATION_BACKENDS = ["apps.accounts.backends.LocalBackend"]
 LOGGING["loggers"] = {"apps.notifications": {"level": "ERROR"}}

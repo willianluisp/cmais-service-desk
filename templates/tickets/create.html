@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Novo chamado{% endblock %}
+{% block page_style %}<link rel="stylesheet" href="{% static 'css/wizard.css' %}">{% endblock %}
 {% block content %}
 
 <header class="page-heading"><p class="eyebrow">CENTRAL DE SUPORTE</p><h1>Novo chamado</h1><p>Descreva o que aconteceu para a TI ajudar você.</p></header>
@@ -21,4 +22,4 @@
 </section>{% include 'includes/intake_summary.html' %}</div>
 <dialog id="attachment-dialog" aria-labelledby="attachment-dialog-title"><h2 id="attachment-dialog-title">Pré-visualização da imagem</h2><button type="button" class="button button-quiet" data-close-preview>Fechar pré-visualização</button><img alt=""></dialog>
 {% endblock %}
-{% block extra_script %}<script src="{% static 'js/attachments.js' %}" defer></script>{% endblock %}
+{% block extra_script %}<script src="{% static 'js/attachments.js' %}" defer></script><script src="{% static 'js/request-summary.js' %}" defer></script>{% endblock %}

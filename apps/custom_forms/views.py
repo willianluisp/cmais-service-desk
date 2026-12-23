@@ -192,7 +192,11 @@ def choose(request):
                   symbol=ICONS.get(definition.published_snapshot.get("icon"), "＋")) for definition in available if definition.provision_key != "support"]
     rank = card_rank()
     cards.sort(key=lambda card: (rank.get(card["key"], len(rank)), card.get("display_order", 0), card["title"]))
-    return render(request, "custom_forms/choose.html", {"cards": cards, "intake_query": f"company={initial['company']}&sector={initial['sector']}", "active_page": "new_ticket"})
+    from apps.sectors.models import Company, Sector
+
+    return render(request, "custom_forms/choose.html", {
+        "company": Company.objects.get(pk=initial["company"]), "selected_sector": Sector.objects.get(pk=initial["sector"]),
+        "cards": cards, "intake_query": f"company={initial['company']}&sector={initial['sector']}", "active_page": "new_ticket"})
 
 
 @require_http_methods(["GET", "POST"])
