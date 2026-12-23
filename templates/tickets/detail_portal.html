@@ -1,11 +1,12 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}{{ ticket.number }}{% endblock %}
 {% block extra_script %}<link rel="stylesheet" href="{% static 'css/board.css' %}">{% endblock %}
+{% block page_style %}<link rel="stylesheet" href="{% static 'css/ticket-detail.css' %}">{% endblock %}
 {% block content %}
 <header class="page-heading heading-with-action ticket-detail-heading"><div><p class="eyebrow">DETALHES DO CHAMADO{% if ticket.is_sensitive %} · SOLICITAÇÃO RESTRITA{% endif %}</p><p class="ticket-detail-number">{{ ticket.number }}</p><h1 class="ticket-detail-title">{{ ticket.title }}</h1></div><a class="button button-secondary ticket-back-button" href="{% if can_attend_tickets %}{% url 'tickets:board' %}{% else %}{% url 'tickets:list' %}{% endif %}">{% include 'includes/icon.html' with name='back' %} {% if can_attend_tickets %}Voltar ao quadro{% else %}Voltar aos chamados{% endif %}</a></header>
 <div class="detail-grid"><div>
 <section class="ticket-section detail-card">
-  <div class="detail-badges"><span class="ticket-status" data-status="{{ ticket.status }}">{{ ticket.portal_status_label }}</span><span class="ticket-status">Prioridade {{ ticket.get_priority_display|lower }}</span></div>
+  <div class="detail-badges"><span class="ticket-status" data-status="{{ ticket.status }}">{{ ticket.portal_status_label }}</span><span class="ticket-status detail-priority" data-priority="{{ ticket.priority }}">Prioridade {{ ticket.get_priority_display|lower }}</span><span class="detail-owner">Responsável: <strong>{{ ticket.responsible_names|join:", "|default:"ainda não definido" }}</strong></span></div>
   {% if ticket.closing_note %}<section class="ticket-block ticket-block-text ticket-solution" aria-labelledby="solution-title"><h2 id="solution-title">{% if ticket.closing_kind == "SOLUCAO" %}Solução{% else %}Motivo do fechamento: {{ ticket.get_closing_kind_display|lower }}{% endif %}</h2>{{ ticket.closing_note|linebreaks }}</section>{% endif %}
   <section class="ticket-block ticket-block-text" aria-labelledby="description-title"><h2 id="description-title">Descrição</h2>{{ ticket.description|linebreaks }}</section>
   <section class="ticket-block" aria-labelledby="request-info-title"><h2 id="request-info-title">Informações da solicitação</h2><dl class="ticket-block-fields ticket-block-fields-2col">
@@ -21,7 +22,7 @@
   {% include 'tickets/_form_answers.html' %}
 </section>
 <section class="ticket-section" aria-labelledby="conversation-title" id="conversa"><h2 id="conversation-title">Conversa</h2>
-  {% for comment in comments %}<article class="comment"><b>{{ comment.author_label }}</b><small><time datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|date:"d/m/Y H:i" }}</time>{% if comment.external_id %} · copiado do Planner{% endif %}</small>{{ comment.body|linebreaks }}</article>{% empty %}<p class="helptext">Nenhuma mensagem ainda.</p>{% endfor %}
+  {% for comment in comments %}<article class="comment{% if comment.author_id == user.pk %} is-mine{% endif %}"><b>{{ comment.author_label }}{% if comment.author_id == user.pk %} (você){% endif %}</b><small><time datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|date:"d/m/Y H:i" }}</time>{% if comment.external_id %} · copiado do Planner{% endif %}</small>{{ comment.body|linebreaks }}</article>{% empty %}<p class="helptext">Nenhuma mensagem ainda.</p>{% endfor %}
   {% if actions.message %}{% with form=actions.message %}<form method="post" enctype="multipart/form-data" action="{% url 'tickets:act' ticket.pk 'message' %}" class="ticket-form" data-submit-feedback>{% csrf_token %}{% include 'tickets/_action_fields.html' %}{% if can_attend_tickets %}<p class="helptext">O solicitante lê tudo o que você escrever aqui. Não informe senhas nem dados de acesso.</p>{% endif %}<button class="button button-primary" type="submit" data-loading-label="Enviando…">Enviar</button></form>{% endwith %}{% endif %}
 </section>
 {% if planner_coexists %}{% include 'tickets/_observations.html' %}{% endif %}

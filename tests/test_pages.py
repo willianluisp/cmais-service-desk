@@ -9,12 +9,11 @@ def disabled_authentication_mode(settings):
     settings.LDAP_ENABLED = False
 
 
-def test_home_explains_portal_state_without_invented_tickets(client):
-    response = client.get("/")
+def test_anonymous_home_goes_straight_to_login(client):
+    assert client.get("/").url == "/login/"
+    response = client.get("/", follow=True)
     assert response.status_code == 200
     assert "C+ Service Desk" in response.content.decode()
-    assert "Sua central de suporte C+" in response.content.decode()
-    assert "Suas solicitações em um só lugar" in response.content.decode()
     assert "Content-Security-Policy" in response.headers
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"

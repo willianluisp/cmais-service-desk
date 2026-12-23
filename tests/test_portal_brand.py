@@ -17,23 +17,36 @@ def entrar(client, usuario, retorno=None, erro=None):
     return client.get(reverse("home")).content.decode()
 
 
-def test_quem_esta_no_grupo_da_solucoes_ve_a_logo_da_solucoes(client, usuario):
+def tem_as_tres_marcas(html):
+    return all(f'alt="{marca}"' in html for marca in (
+        "C+ Contabilidade", "C+ Soluções Contábeis", "Astax Consultoria Tributária"))
+
+
+def test_quem_esta_no_grupo_da_solucoes_ve_as_tres_marcas(client, usuario):
     html = entrar(client, usuario, "solucoes")
-    assert "brand/csolucoes-logo" in html and 'alt="C+ Soluções Contábeis"' in html and "marca-solucoes" in html
-    assert "brand/cmais-logo" not in html
+    assert tem_as_tres_marcas(html)
+    assert client.session["portal_marca"] == "solucoes"
 
 
-def test_os_demais_veem_a_logo_da_cmais(client, usuario):
-    html = entrar(client, usuario, "cmais")
-    assert "brand/cmais-logo" in html and "csolucoes-logo" not in html
+def test_os_demais_veem_as_tres_marcas(client, usuario):
+    assert tem_as_tres_marcas(entrar(client, usuario, "cmais"))
 
 
 def test_falha_ao_consultar_o_ad_nao_impede_o_login_e_fica_a_cmais(client, usuario):
     html = entrar(client, usuario, erro=RuntimeError("AD"))
-    assert "brand/cmais-logo" in html
+    assert tem_as_tres_marcas(html)
     assert client.session["portal_marca"] == "cmais"
 
 
-def test_antes_do_login_a_logo_e_a_da_cmais(client):
+def test_antes_do_login_aparecem_as_tres_marcas(client):
     html = client.get(reverse("login")).content.decode()
-    assert "brand/cmais-logo" in html and "csolucoes-logo" not in html
+    assert tem_as_tres_marcas(html)
+
+
+@pytest.mark.parametrize("nomes", [[], ["Bruno Fictício", " Carla "]])
+def test_esqueci_a_senha_mostra_quem_chamar_na_ti(client, settings, nomes):
+    settings.TI_CONTACTS = nomes
+    html = client.get(reverse("password_reset")).content.decode()
+    assert "Chame a TI no Teams" in html
+    assert ("ti-contacts" in html) == bool(nomes)
+    assert all(nome.strip() in html for nome in nomes)

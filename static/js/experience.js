@@ -30,6 +30,15 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   });
+  const group = document.querySelector("[data-nav-group]");
+  const groupToggle = group?.querySelector(".nav-group-toggle");
+  groupToggle?.addEventListener("click", () => groupToggle.setAttribute("aria-expanded", String(groupToggle.getAttribute("aria-expanded") !== "true")));
+  document.addEventListener("click", (event) => { if (group && !group.contains(event.target)) groupToggle.setAttribute("aria-expanded", "false"); });
+  group?.addEventListener("focusout", (event) => { if (event.relatedTarget && !group.contains(event.relatedTarget)) groupToggle.setAttribute("aria-expanded", "false"); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || groupToggle?.getAttribute("aria-expanded") !== "true") return;
+    groupToggle.setAttribute("aria-expanded", "false"); groupToggle.focus();
+  });
   document.addEventListener("click", (event) => {
     document.querySelectorAll(".account-menu[open]").forEach((menu) => {
       if (!menu.contains(event.target)) menu.open = false;

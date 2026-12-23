@@ -6,6 +6,8 @@ contando subgrupos) e fica guardada na sessão. Antes do login, e se o AD não r
 
 import logging
 
+from django.conf import settings
+
 logger = logging.getLogger(__name__)
 
 SESSAO = "portal_marca"
@@ -31,4 +33,8 @@ def ao_entrar(sender, request, user, **kwargs):
 def contexto(request):
     user = getattr(request, "user", None)
     codigo = request.session.get(SESSAO, "cmais") if user is not None and user.is_authenticated else "cmais"
-    return {"portal_marca": MARCAS.get(codigo, MARCAS["cmais"])}
+    nomes = [nome.strip() for nome in getattr(settings, "TI_CONTACTS", []) if nome.strip()]
+    return {
+        "portal_marca": MARCAS.get(codigo, MARCAS["cmais"]),
+        "ti_contacts": [{"nome": nome, "iniciais": "".join(p[0] for p in nome.split()[:2]).upper()} for nome in nomes],
+    }

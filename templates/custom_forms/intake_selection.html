@@ -1,5 +1,6 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load static %}
 {% block title %}Abrir chamado{% endblock %}
+{% block page_style %}<link rel="stylesheet" href="{% static 'css/wizard.css' %}">{% endblock %}
 {% block content %}
 <header class="page-heading"><p class="eyebrow">NOVA SOLICITAÇÃO</p><h1>Abrir chamado</h1><p>Siga as etapas para enviar seu pedido.</p></header>
 <div class="wizard-layout"><section class="ticket-section wizard-main">

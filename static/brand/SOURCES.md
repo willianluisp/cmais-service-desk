@@ -13,3 +13,9 @@ Imagens baixadas do site institucional https://www.cmaiscontabilidade.com.br/ a 
 - institucional.avif: https://t6.al/A9AR.avif (banner institucional com sua mensagem original).
 
 Arquivos são servidos localmente; não há dependência de CDN para carregar o portal.
+
+astax-logo-provisoria.png: recorte de imagem pequena enviada em 23/12/2026. PROVISÓRIO: trocar pelo
+arquivo original (SVG) antes de publicar.
+
+csolucoes-icone.svg: símbolo extraído de csolucoes-logo.svg, sem redesenho.
+astax-icone-provisorio.png: símbolo recortado de astax-logo-provisoria.png. PROVISÓRIO: trocar junto com a logo.

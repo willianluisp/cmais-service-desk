@@ -291,7 +291,10 @@ def test_portal_navigation_and_counts_are_requester_only(client, ticket, people,
     assert (detail_link in response.content.decode()) == can_administer
     assert client.get(f"/chamados/{ticket.pk}/").status_code == (200 if can_administer else 404)
     home = client.get("/")
-    assert (ticket.number in home.content.decode()) == can_administer
+    # A tela inicial mostra so os numeros; os chamados abrem pela lista filtrada.
+    assert ticket.number not in home.content.decode()
+    filtered = client.get("/chamados/", {"status": ticket.status}).content.decode()
+    assert (ticket.number in filtered) == can_administer
     for body in (response.content.decode(), home.content.decode()):
         assert "Fila da TI" not in body
         assert "Atribuídos a mim" not in body

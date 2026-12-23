@@ -1,6 +1,19 @@
 /* Keep the live form nodes (including FileLists) when revisiting wizard steps.
  * No draft is written to storage, cookies or the server. */
 document.addEventListener("DOMContentLoaded", () => {
+  const stepNav = document.querySelector(".intake-progress");
+  const stepError = document.querySelector("[data-step-error]");
+  const showStepError = (message) => { if (stepError) { stepError.textContent = message; stepError.hidden = !message; } };
+  // Antes do formulario, voltar e um link comum. Avancar sem escolher mostra o que falta.
+  if (stepNav && !document.querySelector("form[data-request-review]")) {
+    const current = Number(stepNav.querySelector("[aria-current=step] [data-step]")?.dataset.step);
+    stepNav.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-step]");
+      if (!button || Number(button.dataset.step) <= current) return;
+      showStepError({1: "Escolha a empresa antes de avançar.", 2: "Escolha o departamento antes de avançar."}[current] || "Escolha um formulário antes de avançar.");
+      document.querySelector(".choice, .request-card")?.focus();
+    });
+  }
   document.querySelectorAll('form[data-selection-advance]').forEach((selection) => {
     const reset = () => {
       delete selection.dataset.navigating;
@@ -58,6 +71,42 @@ document.addEventListener("DOMContentLoaded", () => {
     const progress = () => document.querySelectorAll(".intake-progress li").forEach((step, index) => {
       if (index + 1 === stage) step.setAttribute("aria-current", "step"); else step.removeAttribute("aria-current");
     });
+    // Mostra a mensagem junto de cada campo que falta, em vez de so no primeiro.
+    const missing = new Set();
+    const clearMissing = (control) => {
+      if (!missing.delete(control)) return;
+      const message = document.getElementById(`${control.id}-falta`);
+      control.removeAttribute("aria-invalid");
+      control.setAttribute("aria-describedby", (control.getAttribute("aria-describedby") || "").split(/\s+/).filter((id) => id && id !== message?.id).join(" "));
+      message?.remove();
+      if (!missing.size) showStepError("");
+    };
+    form.addEventListener("invalid", (event) => {
+      const control = event.target;
+      event.preventDefault();
+      const starting = missing.size === 0 || !form.dataset.checking;
+      clearMissing(control);
+      const message = document.createElement("p");
+      message.className = "field-errors"; message.id = `${control.id}-falta`;
+      message.textContent = !control.validity.valueMissing ? control.validationMessage
+        : control.tagName === "SELECT" ? "Escolha uma opção." : control.type === "file" ? "Anexe um arquivo."
+        : control.type === "checkbox" ? "Marque esta opção para continuar." : "Preencha este campo.";
+      (control.closest(".request-field, .form-field") || control.parentElement).append(message);
+      control.setAttribute("aria-invalid", "true");
+      control.setAttribute("aria-describedby", `${control.getAttribute("aria-describedby") || ""} ${message.id}`.trim());
+      missing.add(control);
+      if (!starting) return;
+      form.dataset.checking = "true";
+      // Os avisos chegam um por campo; depois do ultimo, leva ao primeiro.
+      setTimeout(() => {
+        delete form.dataset.checking;
+        const first = [...form.elements].find((element) => missing.has(element));
+        showStepError(missing.size === 1 ? "Falta 1 campo obrigatório. Ele está marcado em vermelho." : `Faltam ${missing.size} campos obrigatórios. Eles estão marcados em vermelho.`);
+        first?.focus({preventScroll: true});
+        first?.closest(".request-field, .form-field")?.scrollIntoView({block: "center"});
+      });
+    }, true);
+    ["input", "change"].forEach((name) => form.addEventListener(name, () => [...missing].forEach((control) => { if (control.validity.valid) clearMissing(control); })));
     const summary = () => {
       const companyText = document.querySelector("[data-summary-company]");
       const sectorText = document.querySelector("[data-summary-sector]");
@@ -152,6 +201,19 @@ document.addEventListener("DOMContentLoaded", () => {
       if (currentGeneration !== generation) return;
       panel.focus();
     };
+    stepNav?.addEventListener("click", (event) => {
+      const target = Number(event.target.closest("[data-step]")?.dataset.step);
+      if (!target || form.dataset.busy) return;
+      event.preventDefault();
+      const reviewing = Boolean(form.dataset.reviewing);
+      if (target === (reviewing ? 5 : stage)) return;
+      if (target > 1 && !company.value && stage < 4) { showStepError("Escolha a empresa antes de avançar."); return; }
+      if (target > 2 && !sector.value && stage < 4) { showStepError("Escolha o departamento antes de avançar."); return; }
+      if (target < 4) { showStepError(""); show(target); return; }
+      if (target === 4 && reviewing) { form.querySelector("[data-review-edit]")?.click(); return; }
+      if (stage !== 4) show(4);
+      if (target === 5) form.requestSubmit(actions.querySelector('button[type="submit"]'));
+    });
     document.querySelectorAll("[data-wizard-back]").forEach((button) => {
       button.hidden = false;
       button.addEventListener("click", (event) => { event.preventDefault(); show(3); });

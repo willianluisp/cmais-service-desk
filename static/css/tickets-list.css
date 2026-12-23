@@ -1,0 +1,69 @@
+/* Lista de chamados: tambem usada quando um numero e aberto na tela inicial. */
+.page-heading.heading-with-action { margin-bottom: 22px; }
+.page-heading .lead { font-size: 15px; color: var(--ink-secondary); }
+main a:focus-visible, main button:focus-visible { outline-color: var(--focus); }
+
+/* Situacoes: cada numero filtra a lista */
+nav.ticket-stats { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; margin: 0 0 18px; padding: 0; background: none; }
+nav.ticket-stats a { display: flex; flex-direction: column; gap: 2px; padding: 15px 18px; border: 1px solid var(--line); border-radius: 15px; background: #fff; box-shadow: inset 4px 0 0 var(--status), var(--shadow); color: inherit; transition: border-color .15s ease, background-color .15s ease; }
+nav.ticket-stats a:hover { border-color: #a9c9f1; background: #f8fafd; }
+nav.ticket-stats a[aria-current] { border-color: var(--blue); background: var(--blue2); }
+nav.ticket-stats strong { font-size: 26px; }
+nav.ticket-stats span { font-size: 13px; color: var(--ink-secondary); }
+
+/* Filtros */
+.ticket-filters { margin: 0 0 18px; padding: 18px; border: 1px solid var(--line); background: #fff; box-shadow: var(--shadow); }
+.ticket-filters .form-field:first-of-type { flex: 2; }
+.ticket-filters .form-field > label { margin-bottom: 6px; font-size: 13px; }
+.ticket-filters.ticket-form :is(input[type=search][name][id], select) { min-height: 44px; font-size: 14px; border-color: #8494a8; }
+.ticket-filters .button { flex: 0 0 auto; min-width: 96px; font-size: 13px; }
+
+/* Lista: o assunto e o que mais importa, e a linha inteira abre o chamado */
+.ticket-table-wrap { background: #fff; box-shadow: var(--shadow); }
+.ticket-table caption { padding: 15px 18px; font-size: 14px; font-weight: 650; color: var(--navy); }
+.ticket-table thead th { padding: 11px 18px; font-size: 11px; color: var(--ink-secondary); }
+.ticket-table :is(td, th[scope=row]) { padding: 14px 18px; font-size: 14px; }
+.ticket-table tbody tr { position: relative; }
+.ticket-table tbody tr:hover { background: #f8fafd; }
+.ticket-table tbody tr:last-child > * { border-bottom: 0; }
+.ticket-table th[scope=row] a { min-height: 0; text-decoration: none; }
+.ticket-table th[scope=row] a::after { content: ""; position: absolute; inset: 0; }
+.ticket-table th[scope=row] a:focus-visible { outline: none; }
+.ticket-table th[scope=row] a:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 8px; }
+.request-number { font-size: 12px; font-weight: 600; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.request-title { margin: 1px 0 3px; font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--navy); }
+.request-open { font-size: 13px; font-weight: 600; color: var(--blue); }
+.ticket-table tr:hover .request-title { text-decoration: underline; text-underline-offset: 3px; }
+.ticket-table .ticket-status { font-size: 12px; white-space: nowrap; }
+.ticket-table time { min-width: 0; white-space: nowrap; }
+.ticket-table .empty-state h2 { font-size: 18px; color: var(--navy); }
+.ticket-table .empty-state p { font-size: 14px; color: var(--ink-secondary); }
+
+@media (min-width: 1041px) and (max-width: 1300px) { .ticket-table :is(td, th) { padding-inline: 12px !important; } .ticket-table time { white-space: normal; } .ticket-table td { font-size: 13px; } .ticket-table caption { padding-inline: 12px; } }
+@media (max-width: 1040px) {
+  /* Cada chamado vira um bloco: assunto e situacao em cima, o resto embaixo. */
+  .ticket-table, .ticket-table tbody { display: block; width: 100%; }
+  .ticket-table caption { display: block; }
+  .ticket-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ticket-table tbody tr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px 22px; width: 100%; padding: 16px 18px; border-top: 1px solid var(--line); }
+  .ticket-table tbody tr > :is(td, th[scope=row]) { padding: 0; border: 0; }
+  .ticket-table th[scope=row] { display: block; flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
+  .ticket-table td[data-label] { display: flex; gap: 5px; order: 2; font-size: 13px; }
+  .ticket-table td[data-label]::before { content: attr(data-label) ":"; flex-shrink: 0; font-size: 13px; color: var(--ink-secondary); }
+  .ticket-table td.cell-status::before { display: none; }
+  .ticket-table tbody tr::before { content: ""; order: 1; flex-basis: 100%; height: 0; margin-top: -5px; }
+  .ticket-table td.cell-status { order: 0; }
+  .ticket-table td[colspan] { display: block; width: 100%; }
+}
+@media (max-width: 620px) {
+  .heading-with-action > .button { width: 100%; }
+  nav.ticket-stats { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  nav.ticket-stats a { padding: 12px 15px; }
+  .ticket-filters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); padding: 15px; }
+  .ticket-filters > * { min-width: 0; }
+  .ticket-filters > .form-field:first-of-type { grid-column: 1 / -1; }
+  .ticket-filters.ticket-form :is(input[type=search][name][id], select) { font-size: 16px; }
+  .ticket-filters .button { width: 100%; }
+  .ticket-filters button:last-child { grid-column: 1 / -1; }
+  .ticket-table td[data-label]:not(.cell-status) { flex-basis: 100%; }
+}

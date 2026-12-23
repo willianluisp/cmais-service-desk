@@ -125,7 +125,9 @@ def test_portal_labels_and_timestamps_preserve_legacy_codes(ticket, client, inte
     ticket.status = internal
     ticket.save(update_fields=["status"])
     client.force_login(ticket.requester)
-    for path in ("/", "/chamados/", f"/chamados/{ticket.pk}/"):
+    # A tela inicial mostra o rotulo e o numero; o chamado abre pela lista filtrada.
+    assert label in client.get("/").content.decode()
+    for path in (f"/chamados/?status={internal}", "/chamados/", f"/chamados/{ticket.pk}/"):
         response = client.get(path)
         assert response.status_code == 200
         assert label in response.content.decode()

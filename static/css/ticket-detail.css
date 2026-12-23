@@ -1,0 +1,82 @@
+/* Tela do chamado, com o quadro do portal ligado ou desligado. */
+main a:focus-visible, main button:focus-visible, main summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ticket-detail-heading { align-items: flex-start; margin-bottom: 20px; }
+.ticket-detail-heading > div { flex: 1 1 0; min-width: 0; }
+.ticket-detail-heading .ticket-detail-number { margin: 4px 0 0; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.ticket-detail-heading h1.ticket-detail-title { font-size: 28px; }
+.ticket-back-button { min-height: 44px; padding: 10px 16px; font-size: 13px; }
+
+.detail-grid { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+.detail-grid .ticket-section { padding: 22px 24px; }
+.detail-grid .ticket-section > h2 { margin: 0 0 14px; font-size: 17px; }
+.detail-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detail-badges .ticket-status { padding: 6px 11px; font-size: 13px; }
+.detail-priority[data-priority=ALTA] { background: var(--amberbg); color: #8a4305; }
+.detail-priority[data-priority=CRITICA] { background: var(--redbg); color: #922a39; }
+.detail-owner { display: none; font-size: 14px; color: var(--ink-secondary); }
+.detail-owner strong { color: var(--navy); }
+
+/* Dados do pedido */
+.ticket-block { background: #f8fafd; }
+.ticket-block.ticket-solution { border-color: #bcdfd1; background: var(--greenbg); }
+.detail-grid .ticket-block h2 { font-size: 15px; }
+.ticket-block-text { font-size: 15px; }
+.ticket-block-fields { gap: 10px; }
+.ticket-block-fields :is(dt, .meta-label) { font-size: 13px; color: var(--ink-secondary); }
+.ticket-block-fields :is(dd, .meta-value) { font-size: 14px; }
+
+/* Conversa: quem le reconhece as proprias mensagens */
+.comment { width: fit-content; min-width: min(100%, 260px); max-width: min(100%, 620px); margin: 0 0 12px; padding: 12px 16px; border-radius: 12px 12px 12px 3px; background: #f4f7fb; }
+.comment.is-mine { margin-left: auto; border-color: #cfe1fb; border-radius: 12px 12px 3px 12px; background: var(--blue2); }
+.comment :is(b, strong) { font-size: 13px; color: var(--navy); }
+.comment small { margin-top: 1px; font-size: 12px; color: var(--ink-secondary); }
+.comment p { margin: 6px 0 0; font-size: 15px; color: var(--text); }
+#conversa .ticket-form { margin-top: 18px; }
+
+/* Formularios desta tela */
+.detail-grid .ticket-form label { margin-bottom: 6px; font-size: 14px; }
+.detail-grid .ticket-form .form-field > .helptext { margin: -2px 0 8px; }
+.detail-grid .ticket-form .helptext { font-size: 13px; color: var(--ink-secondary); }
+.detail-grid .ticket-form :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea) { min-height: 44px; font-size: 15px; border-color: #8494a8; }
+.detail-grid .ticket-form .button { font-size: 14px; }
+
+/* Atendimento */
+.action-panel summary { font-size: 14px; }
+.action-panel summary:hover { background: #f8fafd; }
+.action-panel, .action-panel summary { border-radius: 11px; }
+.attendance > .helptext, .detail-grid .notice { font-size: 14px; line-height: 1.55; color: var(--ink-secondary); }
+.board-checklist, .ticket-progress-checklist li { font-size: 14px; }
+
+/* Historico em linha do tempo */
+.timeline { margin: 4px 0 0; }
+.timeline li { position: relative; margin-left: 6px; padding: 0 0 18px 20px; border-left: 2px solid var(--line); font-size: 14px; line-height: 1.5; }
+.timeline li::before { content: ""; position: absolute; top: 5px; left: -7px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #8fb2e0; box-shadow: 0 0 0 1px #8fb2e0; }
+.timeline li:last-child { padding-bottom: 0; border-color: transparent; }
+.timeline p { margin: 0; }
+.timeline small { margin-top: 3px; font-size: 12px; color: var(--ink-secondary); }
+
+/* Anexos */
+.attachment-gallery { margin-top: 0; }
+.attachment-card { align-items: center; padding: 14px; background: #f8fafd; }
+.attachment-card-body { gap: 3px; }
+.attachment-card-body strong { font-size: 14px; }
+.attachment-card-body .helptext { font-size: 13px; color: var(--ink-secondary); }
+.attachment-actions { gap: 4px; margin-left: -12px; padding-top: 0; }
+.attachment-actions .button { padding-inline: 12px; font-size: 13px; color: var(--blue); }
+.attachment-gallery .empty-state { grid-column: 1 / -1; align-items: flex-start; padding: 0; font-size: 14px; color: var(--ink-secondary); }
+.maintenance-zone summary { display: flex; align-items: center; font-size: 14px; }
+.maintenance-zone p { font-size: 13px; color: var(--ink-secondary); }
+
+@media (max-width: 960px) {
+  .detail-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .detail-owner { display: inline; }
+}
+@media (max-width: 760px) {
+  .ticket-detail-heading > div { flex-basis: 100%; }
+  .ticket-detail-heading h1.ticket-detail-title { font-size: 23px; }
+  .detail-grid .ticket-section { padding: 18px 16px; }
+  .detail-grid .ticket-form :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; }
+  .detail-grid .ticket-form > .button { width: 100%; }
+  .attachment-card { align-items: stretch; }
+  .attachment-actions { margin-left: 0; }
+}
