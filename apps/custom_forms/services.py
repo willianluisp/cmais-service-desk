@@ -15,6 +15,8 @@ from django.utils import timezone
 from apps.accounts.models import AccountAudit
 from apps.accounts.permissions import is_portal_admin
 from apps.tickets.models import Ticket
+from apps.tickets.portal_intake import description_field
+from apps.tickets.portal_mode import planner_active, portal_board_enabled
 from apps.tickets.services import create_ticket
 from apps.tickets.uploads import private_storage, save_attachment
 
@@ -243,7 +245,7 @@ def submit_request(*, actor, form_id, cleaned):
             key = cleaned.get("submission_key")
             previous = Ticket.objects.filter(submission_key=key).first() if key else None
             if previous:
-                if (previous.requester_id != actor.pk or previous.archived_at or previous.planner_deleted_at
+                if (actor.pk not in {previous.requester_id, previous.opened_by_id} or previous.archived_at or previous.planner_deleted_at
                         or not FormSubmission.objects.filter(ticket=previous, definition=definition).exists()):
                     raise ValidationError("Envio já utilizado. Abra uma nova solicitação.")
                 return previous
@@ -269,9 +271,15 @@ def submit_request(*, actor, form_id, cleaned):
             priority = published.get('default_priority', Ticket.Priority.NORMAL)
             if priority not in Ticket.Priority.values:
                 priority = Ticket.Priority.NORMAL
+            subject = subject or cleaned.get("subject") or ""
+            description = f"Solicitação pelo formulário {published['title']}. As respostas estão disponíveis no portal."
+            if portal_board_enabled():
+                described = description_field(published["fields"])
+                description = cleaned.get(f"cf_{described['id']}" if described else "description") or description
             title = (subject.strip() if isinstance(subject, str) else '') or published['title']
             ticket = create_ticket(actor=actor, title=title[:160], priority=priority,
-                description=f"Solicitação pelo formulário {published['title']}. As respostas estão disponíveis no portal.",
+                description=description, requester=cleaned.get("on_behalf_of"), impact=cleaned.get("impact", ""),
+                service_location=cleaned.get("service_location"),
                 submission_key=key, company=company, sector=cleaned["sector"],
                 is_sensitive=published.get("is_sensitive", False),
                 restricted_group_ids=list(definition.allowed_groups.values_list("pk", flat=True)))
@@ -296,9 +304,15 @@ def submit_request(*, actor, form_id, cleaned):
                 schema_snapshot=published, answers=answers)
             if not ticket.is_sensitive and definition.published_checklist:
                 from apps.planner_integration.checklists import snapshot_items
-                provisioning = ticket.planner_provisioning
-                provisioning.checklist_snapshot = snapshot_items(ticket.pk, definition.published_checklist)
-                provisioning.save(update_fields=['checklist_snapshot'])
+                items = snapshot_items(ticket.pk, definition.published_checklist)
+                if not planner_active():
+                    ticket.planner_checklist = [{**item, "is_checked": False} for item in items]
+                    ticket.planner_checklist_total = len(items)
+                    ticket.save(update_fields=["planner_checklist", "planner_checklist_total"])
+                else:
+                    provisioning = ticket.planner_provisioning
+                    provisioning.checklist_snapshot = items
+                    provisioning.save(update_fields=['checklist_snapshot'])
             return ticket
     except Exception:
         for key in saved_keys:
@@ -306,10 +320,10 @@ def submit_request(*, actor, form_id, cleaned):
         raise
 
 
-def answer_rows(submission, attachments):
+def answer_rows(submission, attachments, *, skip=()):
     rows = []
     for field in submission.schema_snapshot["fields"]:
-        if global_kind(field):
+        if global_kind(field) or field["id"] in skip:
             continue
         value = submission.answers.get(field["id"])
         attachment = None

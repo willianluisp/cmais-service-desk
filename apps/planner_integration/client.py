@@ -193,6 +193,15 @@ class GraphClient:
                 raise PlannerError("INVALID_PAYLOAD", "Paginação de buckets inválida.")
         raise PlannerError("INVALID_PAYLOAD", "Paginação excedeu o limite seguro.")
 
+    def update_task(self, task_id, payload, *, etag):
+        if not isinstance(etag, str) or not etag or '\r' in etag or '\n' in etag:
+            raise PlannerError('INVALID_PAYLOAD', 'ETag da tarefa do Planner ausente ou inválido.')
+        result = self._request_json(
+            'https://graph.microsoft.com/v1.0/planner/tasks/' + quote(task_id, safe=''),
+            method='PATCH', payload=payload,
+            extra_headers={'If-Match': etag, 'Prefer': 'return=representation'})
+        return result if isinstance(result, dict) else {}
+
     def patch_task_checklist(self, task_id, *, checklist, etag):
         if not isinstance(etag, str) or not etag or '\r' in etag or '\n' in etag:
             raise PlannerError('INVALID_PAYLOAD', 'ETag de detalhes do Planner ausente ou inválido.')

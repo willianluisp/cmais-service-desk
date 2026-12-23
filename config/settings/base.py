@@ -167,6 +167,10 @@ if LOCAL_AUTH_ENABLED:
 globals().update(build_ldap_settings(ldap_environment))
 if LOCAL_AUTH_ENABLED:
     AUTHENTICATION_BACKENDS = ["apps.accounts.backends.LocalBackend"]
+# Virada do atendimento para o portal. Ligada: quadro da TI no portal e nenhum envio ou consulta ao Planner.
+PORTAL_BOARD_ENABLED = env.bool("PORTAL_BOARD_ENABLED", default=False)
+# Com o quadro ligado, mantém o Planner em uso até a virada. Só false desliga o Planner.
+PORTAL_BOARD_WITH_PLANNER = env.bool("PORTAL_BOARD_WITH_PLANNER", default=True)
 PLANNER_PLAN_ID = env("GRAPH_PLAN_ID", default="")
 PLANNER_INTAKE_BUCKET_ID = env("PLANNER_BUCKET_ENTRADA_ID", default="")
 PLANNER_COMPLETED_BUCKET_ID = env("PLANNER_BUCKET_CONCLUIDO_ID", default="")

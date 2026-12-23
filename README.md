@@ -1,5 +1,35 @@
 # C+ Service Desk
 
+Portal interno de suporte da C+ Contadores: abertura e acompanhamento de chamados, com atendimento pela TI.
+
+## Comece aqui
+
+Precisa de Git e Python 3.12 ou mais novo. No PowerShell:
+
+```powershell
+git clone https://github.com/willianluisp/cmais-service-desk.git
+cd cmais-service-desk
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock
+.\.venv\Scripts\python.exe dev/iniciar.py
+```
+
+Abra http://localhost:8000/chamados/quadro/?como=diana. O portal roda com pessoas e chamados fictícios, sem senha e sem Microsoft, AD ou e-mail. Nas próximas vezes, basta o último comando. No Linux e no macOS, use `.venv/bin/python`.
+
+**Vai mexer nas telas?** Leia o [guia do front](docs/guia-frontend.md).
+
+## Atendimento: portal e Planner
+
+| `PORTAL_BOARD_ENABLED` | `PORTAL_BOARD_WITH_PLANNER` | Resultado |
+| --- | --- | --- |
+| `false` (padrão) | qualquer | A TI atende só no Planner; o portal acompanha |
+| `true` | `true` (padrão) | Quadro da TI no portal, sincronizado com o Planner |
+| `true` | `false` | Só o quadro do portal |
+
+As notas abaixo registram a evolução do projeto. As que descrevem a operação só no Planner valem para a primeira linha da tabela.
+
+## Notas do projeto
+
 Formulários: [evolução, setores oficiais, ordenação e provisionamento](docs/forms-evolution.md).
 Setor e localização são obrigatórios nas novas aberturas; a empresa cadastra os setores
 pela interface. Desligamentos usam acesso por grupos explicitamente autorizados e aprovação
@@ -47,7 +77,9 @@ saudáveis; PostgreSQL, Redis, worker, beat, migrações e HTTP foram verificado
 O ambiente local está disponível em http://127.0.0.1:8000/. Detalhes e limites
 estão no [registro de verificação](docs/verification-phase-1.md).
 
-## Execução local rápida (sem Docker)
+## Execução local sem dados (sem Docker)
+
+Para ver as telas preenchidas, prefira "Comece aqui".
 
 Requer Python 3.12+. No PowerShell, a partir desta pasta:
 
@@ -118,32 +150,32 @@ infraestrutura. Nenhum teste consulta AD, Graph ou e-mail reais. As versões
 diretas estão fixadas em `pyproject.toml`; os locks incluem dependências
 transitivas. Instale pelos locks para reproduzir a versão validada.
 
-## Rotas nesta fase
+## Rotas principais
 
 | Rota | Comportamento |
 | --- | --- |
 | `GET /` | Apresentação pública ou dashboard autenticado com indicadores reais |
-| `GET /login/` | Aviso de acesso indisponível, sem coletar senha |
-| `POST /login/` | CSRF obrigatório; 503 enquanto autenticação não for implementada |
+| `/login/` | Entrada com conta local ou AD, conforme a configuração |
+| `/chamados/` | Lista, abertura e detalhe dos chamados |
+| `/chamados/quadro/` | Quadro da TI, com `PORTAL_BOARD_ENABLED=true` |
 | `POST /logout/` | Encerra sessão; GET não permitido |
 | `GET /integracoes/` | Estado das integrações, restrito a staff autenticado |
 | `GET /admin/` | Estrutura Admin protegida; sem login local alternativo |
 | `GET /health/live/` | Processo HTTP vivo; não consulta dependências |
 | `GET /health/ready/` | Consulta `SELECT 1` e Redis PING; 503 em falha |
 
-Diagnóstico e administração não estão acessíveis pelo login nesta fase; os
-controles de sessão/permissão são exercitados nos testes. Criar um superusuário
-local não habilita autenticação: o backend recusa todas as senhas até a Fase 2.
-Não há contas de demonstração ou endpoint de login de testes.
+As contas fictícias existem só no ambiente de `dev/`, que não entra na imagem Docker.
 
 ## Organização
 
 - `config/`: settings de desenvolvimento, produção, testes e build, URLs e Celery.
 - `apps/core/`: páginas, headers, healthchecks e administração protegida.
-- `apps/accounts/`: autenticação inicialmente indisponível; base para AD.
-- `apps/tickets/`, `planner_integration/`, `notifications/`, `audit/`: limites
-  dos módulos futuros, sem integração externa ou modelo de negócio nesta fase.
-- `templates/`, `static/`: interface server-side, sem CDN ou fontes externas.
+- `apps/accounts/`: login local e por AD, papéis e marca por empresa.
+- `apps/tickets/`: chamados, quadro e atendimento.
+- `apps/custom_forms/`, `apps/sectors/`: formulários, empresas e setores.
+- `apps/planner_integration/`, `apps/notifications/`: Planner e e-mails.
+- `templates/`, `static/`: interface server-side, sem CDN ou fontes externas. Ver o [guia do front](docs/guia-frontend.md).
+- `dev/`: ambiente local com dados fictícios.
 - `tests/`: configuração, controles de acesso, páginas, infraestrutura e Compose.
 - `docs/`: desenho aprovado, plano, resultados e procedimentos operacionais.
 

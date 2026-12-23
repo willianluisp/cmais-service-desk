@@ -11,6 +11,8 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from apps.tickets.portal_mode import portal_board_enabled
+
 ETAPAS = (("ABERTO", "Em aberto"), ("EM_ATENDIMENTO", "Em andamento"), ("RESOLVIDO", "Finalizada"))
 
 TEXTOS = {
@@ -50,7 +52,13 @@ LOGO_CID = MARCAS["cmais"]["cid"]
 LOGO_ARQUIVO = MARCAS["cmais"]["arquivo"]
 
 
+def _etapas():
+    return (*ETAPAS[:-1], ("RESOLVIDO", "Fechado")) if portal_board_enabled() else ETAPAS
+
+
 def _responsaveis(ticket):
+    if portal_board_enabled():
+        return ticket.responsible_names
     from apps.planner_integration.assignees import _display_name
 
     return [nome.strip() for nome in (ticket.planner_assignee_names or []) if _display_name(nome)]
@@ -60,12 +68,13 @@ def _data(valor):
     return timezone.localtime(valor).strftime("%d/%m/%Y %H:%M") if valor else ""
 
 
-def montar(ticket, etapa, detectado_em, *, observacoes=0, marca="cmais"):
+def montar(ticket, etapa, detectado_em, *, observacoes=0, marca="cmais", textos=None):
     """Devolve (assunto, texto, html) do aviso da etapa ABERTO, EM_ATENDIMENTO, AGUARDANDO ou RESOLVIDO.
 
+    textos substitui (rótulo, título, explicação) nos avisos das ações do portal.
     Com observacoes > 0, o aviso é de observações novas da TI (o texto delas fica só no portal).
     """
-    rotulo, titulo, explicacao = TEXTOS[etapa]
+    rotulo, titulo, explicacao = textos or TEXTOS[etapa]
     cor_fundo, cor_texto = CORES[etapa]
     if observacoes:
         rotulo = "Nova observação" if observacoes == 1 else "Novas observações"
@@ -93,7 +102,7 @@ def montar(ticket, etapa, detectado_em, *, observacoes=0, marca="cmais"):
         "campos": campos, "link": link, "numero": ticket.number,
         "cor_fundo": cor_fundo, "cor_texto": cor_texto,
         "etapas": [{"nome": nome_atual if i == indice and nome_atual else nome, "feita": i <= indice,
-                    "atual": i == indice} for i, (_, nome) in enumerate(ETAPAS)],
+                    "atual": i == indice} for i, (_, nome) in enumerate(_etapas())],
         "remetente": getattr(settings, "GRAPH_MAILBOX_ID", ""), "marca": MARCAS.get(marca, MARCAS["cmais"]),
     }
     assunto = f"[Não responder] C+ Service Desk — {ticket.number} — {rotulo}"

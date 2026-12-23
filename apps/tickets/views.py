@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from .forms import TicketForm
 from .models import Attachment, Ticket
 from .permissions import visible_tickets
+from .portal_mode import portal_board_enabled
 from .services import create_ticket
 
 
@@ -25,7 +26,7 @@ def _ticket(request, pk):
 def ticket_list(request):
     tickets = visible_tickets(request.user, Ticket.objects.all())
     if request.GET.get("view") == "mine":
-        tickets = tickets.filter(requester=request.user)
+        tickets = tickets.filter(Q(requester=request.user) | Q(opened_by=request.user))
     query = request.GET.get("q", "").strip()[:160]
     status = request.GET.get("status", "")
     priority = request.GET.get("priority", "")
@@ -47,7 +48,7 @@ def ticket_list(request):
     params.pop("page", None)
     return render(request, "tickets/list.html", {
         "page_obj": page, "counts": counts, "q": query, "status": status,
-        "priority": priority, "statuses": Ticket.PORTAL_STATUS_LABELS.items(),
+        "priority": priority, "statuses": Ticket.portal_status_labels().items(),
         "priorities": Ticket.Priority.choices, "filters_query": params.urlencode(),
         "active_page": "tickets",
     })
@@ -79,11 +80,11 @@ def ticket_create(request, standard=False):
         initial, response = intake_selection(request)
         if response is not None:
             return response
-    form = TicketForm(request.POST if request.method == "POST" else None, files or None, initial=initial)
+    form = TicketForm(request.POST if request.method == "POST" else None, files or None, initial=initial, actor=request.user)
     if request.method == "POST" and form.is_valid():
         try:
-            ticket = create_ticket(actor=request.user,
-                description="Solicitação de suporte técnico pelo portal.", **form.cleaned_data)
+            ticket = create_ticket(actor=request.user, **{
+                "description": "Solicitação de suporte técnico pelo portal.", **form.cleaned_data})
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
@@ -100,7 +101,7 @@ def _progress_percent(ticket):
     return max(0, min(100, percent))
 
 
-def _detail(request, ticket, *, response_status=200):
+def _detail(request, ticket, *, bound=None, response_status=200):
     from apps.accounts.permissions import is_portal_admin
     from apps.custom_forms.models import FormSubmission
     from apps.custom_forms.services import answer_rows
@@ -119,13 +120,32 @@ def _detail(request, ticket, *, response_status=200):
     events = events.filter(is_internal=False)
     attachments = list(ticket.attachments.all())
     submission = FormSubmission.objects.filter(ticket=ticket).first()
-    return render(request, "tickets/detail.html", {
-        "ticket": ticket, "events": events, "attachments": attachments,
+    comments = ticket.comments.filter(is_internal=False).select_related("author")
+    answers = answer_rows(submission, attachments) if submission else []
+    board = {}
+    if portal_board_enabled():
+        from .attendance import available_actions
+        from .attendance_forms import ActionForm
+
+        board = {"actions": {name: (bound or {}).get(name) or ActionForm(name, ticket, request.user)
+                             for name in available_actions(request.user, ticket)},
+                 "open_action": next(iter(bound), None) if bound else None}
+        from .portal_intake import description_field
+
+        described = description_field(submission.schema_snapshot["fields"]) if submission else None
+        if described and submission.answers.get(described["id"]) == ticket.description:
+            # A descrição já aparece em bloco próprio.
+            answers = answer_rows(submission, attachments, skip={described["id"]})
+    else:
+        # Antes da virada, os comentários copiados do Planner continuam no painel de observações.
+        comments = comments.filter(external_id__isnull=True)
+    return render(request, "tickets/detail_portal.html" if board else "tickets/detail.html", {
+        **board, "ticket": ticket, "events": events, "attachments": attachments,
         "can_view_planner_checklist": can_view_checklist,
         "progress_percent": progress_percent,
         "planner_assignee_names": ticket_assignee_names(ticket) if not ticket.is_sensitive else [],
-        "comments": ticket.comments.filter(is_internal=False).select_related("author"),
-        "custom_submission": submission, "custom_answers": answer_rows(submission, attachments) if submission else [],
+        "comments": comments,
+        "custom_submission": submission, "custom_answers": answers,
         "is_owner": ticket.requester_id == request.user.pk,
         "can_delete_ticket": request.user.is_active and request.user.groups.filter(name="ADMIN_PORTAL").exists(),
         "active_page": "tickets",

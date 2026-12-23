@@ -208,7 +208,7 @@ def request_form(request, pk):
         initial, response = intake_selection(request)
         if response is not None:
             return response
-    form = RequestForm(published, request.POST if request.method == "POST" else None, request.FILES or None, initial=initial)
+    form = RequestForm(published, request.POST if request.method == "POST" else None, request.FILES or None, initial=initial, actor=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             ticket = submit_request(actor=request.user, form_id=pk, cleaned=form.cleaned_data)

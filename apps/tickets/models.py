@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from .portal_mode import portal_board_enabled
+
 
 class Category(models.Model):
     name = models.CharField("Nome", max_length=100, unique=True)
@@ -36,6 +38,17 @@ class Ticket(models.Model):
         ALTA = "ALTA", "Alta"
         CRITICA = "CRITICA", "Crítica"
 
+    class Impact(models.TextChoices):
+        SO_EU = "SO_EU", "Só eu"
+        SETOR = "SETOR", "Meu setor"
+        TODOS = "TODOS", "Ninguém consegue trabalhar"
+
+    class ClosingKind(models.TextChoices):
+        SOLUCAO = "SOLUCAO", "Resolvido"
+        DUPLICADO = "DUPLICADO", "Duplicado"
+        CANCELADO = "CANCELADO", "Cancelado"
+        ENGANO = "ENGANO", "Aberto por engano"
+
     class SyncState(models.TextChoices):
         PENDING = "PENDING", "Pendente"
         SYNCED = "SYNCED", "Sincronizado"
@@ -59,6 +72,21 @@ class Ticket(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
         related_name="assigned_tickets",
     )
+    # Atendimento no portal (PORTAL_BOARD_ENABLED). Vazios nos chamados anteriores à virada.
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="opened_tickets",
+    )
+    impact = models.CharField("Impacto", max_length=10, choices=Impact, blank=True)
+    triaged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="triaged_tickets",
+    )
+    triaged_at = models.DateTimeField(null=True, blank=True)
+    next_action = models.CharField("Próxima ação", max_length=255, blank=True)
+    waiting_for = models.CharField("Aguardando", max_length=255, blank=True)
+    closing_kind = models.CharField("Motivo do fechamento", max_length=10, choices=ClosingKind, blank=True)
+    closing_note = models.TextField("Solução ou motivo", max_length=5000, blank=True)
+    reopen_requested_at = models.DateTimeField(null=True, blank=True)
+    reopen_request = models.TextField("Pedido de reabertura", max_length=2000, blank=True)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now)
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -126,7 +154,28 @@ class Ticket(models.Model):
 
     @property
     def portal_status_label(self):
-        return self.PORTAL_STATUS_LABELS.get(self.portal_status_for(self.status), "Estado não reconhecido")
+        return self.portal_status_labels().get(self.portal_status_for(self.status), "Estado não reconhecido")
+
+    @classmethod
+    def portal_status_labels(cls):
+        if portal_board_enabled():
+            return {**cls.PORTAL_STATUS_LABELS, "RESOLVIDO": "Fechado"}
+        return cls.PORTAL_STATUS_LABELS
+
+    @property
+    def is_closed(self):
+        return self.status in self.PORTAL_STATUS_GROUPS["RESOLVIDO"]
+
+    @property
+    def needs_triage(self):
+        return self.status == self.Status.ABERTO
+
+    @property
+    def responsible_names(self):
+        """Responsável no portal; antes da primeira atribuição, os nomes que vieram do Planner."""
+        if self.assignee_id:
+            return [self.assignee.get_full_name() or self.assignee.get_username()]
+        return list(self.planner_assignee_names or [])
 
 
 class TicketEvent(models.Model):
@@ -166,7 +215,10 @@ class TicketAccess(models.Model):
 
 class TicketComment(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="comments")
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    # Comentário copiado do Planner não tem usuário do portal: guarda o nome e a identificação de origem.
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    author_name = models.CharField(max_length=200, blank=True)
+    external_id = models.CharField(max_length=80, null=True, blank=True, unique=True, editable=False)
     body = models.TextField("Comentário", max_length=5000)
     is_internal = models.BooleanField("Visível somente à TI", default=False)
     created_at = models.DateTimeField(default=timezone.now)
@@ -174,6 +226,12 @@ class TicketComment(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+    @property
+    def author_label(self):
+        if self.author_id:
+            return self.author.get_full_name() or self.author.get_username()
+        return self.author_name or "Equipe de suporte"
 
 
 class Attachment(models.Model):

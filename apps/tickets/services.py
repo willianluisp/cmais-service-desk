@@ -5,6 +5,8 @@ from django.db.models import F
 from django.utils import timezone
 
 from .models import Category, Ticket, TicketEvent, TicketSequence
+from .permissions import can_attend
+from .portal_mode import planner_active, portal_board_enabled
 
 
 def _active(actor):
@@ -13,17 +15,24 @@ def _active(actor):
 
 
 @transaction.atomic
-def create_ticket(*, actor, title, description, category=None, priority, attachments=None, submission_key=None,
+def create_ticket(*, actor, requester=None, impact="", title, description, category=None, priority, attachments=None, submission_key=None,
                   company=None, sector=None, service_location=None, is_sensitive=False, restricted_group_ids=(), approver_group_ids=()):
     """Persist the intake and durable Planner-provisioning intent only."""
     _active(actor)
+    board = portal_board_enabled()
+    requester = requester or actor
+    if requester.pk != actor.pk:
+        if not can_attend(actor):
+            raise PermissionDenied
+        if not requester.is_active:
+            raise ValidationError("Escolha um solicitante ativo.")
     if submission_key:
         # Serialize browser resubmissions for this requester, before allocating
         # a protocol, writing files or adding outbox records.
         get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
         previous = Ticket.objects.filter(submission_key=submission_key).first()
         if previous:
-            if previous.requester_id != actor.pk or previous.archived_at or previous.planner_deleted_at:
+            if actor.pk not in {previous.requester_id, previous.opened_by_id} or previous.archived_at or previous.planner_deleted_at:
                 raise ValidationError("Envio já utilizado. Abra um novo formulário de chamado.")
             return previous
     if company is not None:
@@ -47,9 +56,10 @@ def create_ticket(*, actor, title, description, category=None, priority, attachm
     TicketSequence.objects.filter(year=year).update(value=F("value") + 1)
     counter = TicketSequence.objects.get(year=year)
     ticket = Ticket(
-        number=f"C+{year}-{counter.value:06d}", requester=actor, title=title,
+        number=f"C+{year}-{counter.value:06d}", requester=requester, title=title,
+        opened_by=actor if board else None, impact=impact,
         description=description, category=category, priority=priority,
-        sync_state=Ticket.SyncState.DISABLED if is_sensitive else Ticket.SyncState.PENDING,
+        sync_state=Ticket.SyncState.DISABLED if is_sensitive or not planner_active() else Ticket.SyncState.PENDING,
         submission_key=submission_key,
         is_sensitive=is_sensitive,
         company=company, company_name_snapshot=company.name if company else "",
@@ -70,7 +80,8 @@ def create_ticket(*, actor, title, description, category=None, priority, attachm
             "sector_name": context.sector_name_snapshot, "service_location": context.service_location}}
     event = TicketEvent.objects.create(
         ticket=ticket, actor=actor, event_type="CREATED", origin=TicketEvent.Origin.PORTAL,
-        summary="Chamado aberto pelo solicitante.",
+        summary=("Chamado aberto pelo solicitante." if requester.pk == actor.pk else
+                 f"Chamado aberto pela TI em nome de {requester.get_full_name() or requester.get_username()}."),
         payload={**context_payload, "company_id": company.pk if company else None,
                  "company_name": ticket.company_name_snapshot},
         idempotency_key=f"portal:{ticket.pk}:created",
@@ -79,7 +90,12 @@ def create_ticket(*, actor, title, description, category=None, priority, attachm
     from apps.planner_integration.models import PlannerTaskProvisioning
 
     if not is_sensitive:
-        PlannerTaskProvisioning.objects.create(ticket=ticket)
+        if board:
+            from apps.notifications.attendance import notify
+
+            notify(event)
+        if planner_active():
+            PlannerTaskProvisioning.objects.create(ticket=ticket)
         enqueue_event(event)
     for attachment in attachments or []:
         from .uploads import save_attachment

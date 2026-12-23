@@ -1,0 +1,33 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Quadro da TI{% endblock %}
+{% block extra_script %}<link rel="stylesheet" href="{% static 'css/board.css' %}"><script src="{% static 'js/board.js' %}" defer></script>{% endblock %}
+{% block content %}
+<header class="page-heading heading-with-action"><div><p class="eyebrow">ATENDIMENTO</p><h1>Quadro da TI</h1><p class="lead">Quem vir um chamado novo primeiro faz a triagem. Arraste o cartão para mudar o estado ou abra o chamado.</p></div><a class="button button-primary" href="{% url 'tickets:create' %}">{% include 'includes/icon.html' with name='plus' %} Abrir solicitação</a></header>
+{% if alerts.untriaged or alerts.reopen %}<div class="notice notice-warning board-alert" role="status">{% if alerts.untriaged %}<strong>{{ alerts.untriaged }} chamado{{ alerts.untriaged|pluralize }} sem triagem.</strong> {% endif %}{% if alerts.reopen %}<strong>{{ alerts.reopen }} pedido{{ alerts.reopen|pluralize }} de reabertura.</strong>{% endif %}</div>{% endif %}
+<form method="get" class="ticket-form ticket-filters" aria-label="Filtrar quadro">
+  <div class="form-field"><label for="board-search">Protocolo ou assunto</label><input id="board-search" type="search" name="q" value="{{ q }}" maxlength="160" placeholder="Buscar um chamado"></div>
+  <div class="form-field"><label for="board-mine">Responsável</label><select id="board-mine" name="mine"><option value="">Todos</option><option value="1"{% if mine %} selected{% endif %}>Meus atendimentos</option></select></div>
+  <button class="button button-secondary" type="submit">Filtrar</button>{% if q or mine %}<a class="button button-quiet" href="{% url 'tickets:board' %}">Limpar filtros</a>{% endif %}
+</form>
+<div class="board" data-board>
+{% for column in columns %}
+<section class="board-column" data-column="{{ column.key }}" aria-labelledby="column-{{ column.key }}">
+  <h2 id="column-{{ column.key }}" data-status="{% if column.key == 'AGUARDANDO' %}AGUARDANDO_SOLICITANTE{% else %}{{ column.key }}{% endif %}">{{ column.label }} <span class="board-count">{{ column.total }}</span></h2>
+  <ul>
+  {% for ticket in column.cards %}
+    <li><a class="board-card{% if ticket.needs_triage or ticket.reopen_requested_at %} needs-attention{% endif %}" href="{% url 'tickets:detail' ticket.pk %}" draggable="true" data-move-url="{% url 'tickets:move' ticket.pk %}">
+      <span class="board-card-top"><span>{{ ticket.number }}</span><span class="board-priority" data-priority="{{ ticket.priority }}">{{ ticket.get_priority_display }}</span></span>
+      <strong>{{ ticket.title }}</strong>
+      <span class="board-tags">{% if ticket.reopen_requested_at %}<span class="board-flag">Pediu reabertura</span>{% elif ticket.needs_triage %}<span class="board-flag">Sem triagem</span>{% endif %}{% if ticket.company_name_snapshot %}<span class="board-flag board-flag-company"><span class="visually-hidden">Empresa: </span>{{ ticket.company_name_snapshot }}</span>{% endif %}{% if ticket.intake_context.sector_name_snapshot %}<span class="board-flag board-flag-sector"><span class="visually-hidden">Setor: </span>{{ ticket.intake_context.sector_name_snapshot }}</span>{% endif %}</span>
+      <span class="board-line">{{ ticket.requester.get_full_name|default:ticket.requester.username }}{% if ticket.intake_context.service_location %} · {{ ticket.intake_context.service_location }}{% endif %}</span>
+      {% if ticket.waiting_for %}<span class="board-line"><b>Aguardando:</b> {{ ticket.waiting_for }}</span>{% elif ticket.next_action %}<span class="board-line"><b>Próxima ação:</b> {{ ticket.next_action }}</span>{% endif %}
+      <span class="board-foot"><span>{{ ticket.responsible_names|join:", "|default:"Sem responsável" }}</span><time datetime="{{ ticket.created_at|date:'c' }}">{{ ticket.created_at|date:"d/m H:i" }}</time></span>
+    </a></li>
+  {% empty %}<li class="board-empty">Nenhum chamado.</li>{% endfor %}
+  </ul>
+  {% if column.hidden %}<a class="board-more" href="{% url 'tickets:list' %}?status={{ column.key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Ver todos na lista</a>{% endif %}
+</section>
+{% endfor %}
+</div>
+<dialog id="move-dialog" class="move-dialog" aria-labelledby="move-title"><div data-move-content></div></dialog>
+{% endblock %}

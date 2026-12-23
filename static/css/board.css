@@ -1,0 +1,49 @@
+/* Quadro da TI e ações do atendimento no portal. */
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.board-column { min-width: 0; padding: 14px 12px; border: 1px solid var(--line); border-radius: 15px; background: #f7f9fb; }
+.board-column h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px; font-size: 14px; }
+.board-column h2::before { content: ''; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--status); }
+.board-count { margin-left: auto; font-size: 12px; font-weight: 650; color: #586d82; }
+.board-column ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.board-card { display: grid; gap: 6px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--text); font-size: 12px; text-decoration: none; overflow-wrap: anywhere; }
+.board-card:hover { border-color: #a5c8ee; }
+.board-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.board-card.needs-attention { border-color: #e0a93b; background: #fffdf5; }
+.board-card strong { font-size: 13px; line-height: 1.4; color: var(--navy); }
+.board-card-top, .board-foot { display: flex; justify-content: space-between; gap: 8px; color: #586d82; font-size: 11px; }
+.board-foot { padding-top: 6px; border-top: 1px solid #eef2f5; }
+.board-priority { font-weight: 700; }
+.board-priority[data-priority=ALTA] { color: #9a4a06; }
+.board-priority[data-priority=CRITICA] { color: #922a39; }
+.board-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.board-tags:empty { display: none; }
+.board-flag { padding: 3px 8px; border-radius: 6px; background: var(--status-waiting-bg); color: var(--status-waiting-ink); font-size: 11px; font-weight: 700; }
+.board-flag-company { background: var(--status-progress-bg); color: var(--status-progress-ink); }
+.board-flag-sector { background: #edf1f5; color: #475569; }
+.board-line { color: #53687d; }
+.board-empty { padding: 14px 4px; color: #586d82; font-size: 12px; }
+.board-more { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 4px 0; font-size: 12px; font-weight: 650; }
+.detail-badges { margin-bottom: 16px; }
+.ticket-solution { border-color: #bcdfd1; background: var(--greenbg); }
+.action-panel { margin-top: 10px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.action-panel summary { display: flex; align-items: center; min-height: 44px; padding: 8px 14px; font-size: 13px; font-weight: 680; color: var(--blue); cursor: pointer; }
+.action-panel.action-danger summary { color: var(--red); }
+.action-panel[open] summary { border-bottom: 1px solid var(--line); }
+.action-panel .ticket-form { margin: 0; padding: 14px; gap: 14px; }
+.attendance > .helptext { margin-top: 12px; }
+.attendance > dl + .action-panel { margin-top: 16px; }
+#conversa .ticket-form { padding-top: 18px; border-top: 1px solid var(--line); }
+.comment small { color: #586d82; font-size: 11px; }
+.board-checklist { display: grid; gap: 10px; font-size: 13px; }
+.board-checklist label { display: flex; gap: 9px; align-items: flex-start; }
+.board-checklist button { justify-self: start; }
+@media (max-width: 1180px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .board { grid-template-columns: minmax(0, 1fr); } }
+@media (hover: hover) and (pointer: fine) { .board-card { cursor: grab; } }
+.board-card.is-dragging { opacity: .5; }
+.board-column.is-target { border-style: dashed; border-color: #a5c8ee; }
+.board-column.is-over { border-color: var(--blue); background: var(--blue2); }
+.move-dialog { width: min(480px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 15px; color: var(--text); }
+.move-dialog::backdrop { background: rgb(15 32 56 / 45%); }
+.move-dialog h2 { margin: 0 0 6px; font-size: 18px; }
+.move-dialog .form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }

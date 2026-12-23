@@ -24,14 +24,19 @@ class TicketForm(forms.ModelForm):
         model = Ticket
         fields = []
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         from apps.sectors.intake import add_global_fields
 
         add_global_fields(self)
+        from .portal_intake import add_portal_fields
+
+        add_portal_fields(self, actor=actor)
 
     def clean(self):
         cleaned = super().clean()
-        cleaned['title'] = 'Suporte técnico'
+        cleaned['title'] = cleaned.pop('subject', None) or 'Suporte técnico'
+        if 'on_behalf_of' in cleaned:
+            cleaned['requester'] = cleaned.pop('on_behalf_of')
         cleaned['priority'] = Ticket.Priority.NORMAL
         return cleaned
