@@ -48,3 +48,5 @@ node_modules
 .agents
 .codex
 .cache
+# Ambiente local com dados fictícios: nunca vai para a imagem.
+dev
