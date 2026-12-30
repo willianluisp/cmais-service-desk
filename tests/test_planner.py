@@ -576,7 +576,7 @@ def test_planner_steps_show_in_ti_progress_card_only(ticket, client, django_user
     assert "1 de 2 itens" in body and 'value="50"' in body
     client.force_login(ticket.requester)
     body = client.get(path).content.decode()
-    assert "Retorno da TI" in body and 'value="50"' in body
+    assert "Andamento do chamado" in body and 'value="50"' in body
     assert "PASSO-CRIADO-NO-PLANNER" not in body
 
 

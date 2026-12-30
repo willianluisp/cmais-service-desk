@@ -28,10 +28,39 @@ def test_ticket_status_browser(live_server, client, django_user_model):
         Ticket.objects.create(number=number, title=f"Solicitação fictícia {status.lower()}",
                               description="Banco descartável pytest.", requester=owner,
                               category=ticket.category, status=status)
+    _run_browser(live_server, client, owner, ticket)
+
+
+@pytest.mark.skipif(os.environ.get("RUN_TICKET_STATUS_BROWSER") != "1", reason="Opt-in isolated Edge UI test")
+@pytest.mark.django_db(transaction=True)
+def test_board_browser(live_server, client, django_user_model, settings):
+    from django.contrib.auth.models import Group
+
+    from apps.sectors.models import Company, Sector
+    from apps.tickets.services import create_ticket
+
+    settings.PORTAL_BOARD_ENABLED = True
+    settings.PORTAL_BOARD_WITH_PLANNER = False
+    owner = django_user_model.objects.create_user("board-browser")
+    owner.groups.add(Group.objects.get_or_create(name="TECNICO_TI")[0])
+    companies = [Company.objects.create(name=name) for name in ("Empresa A", "Empresa B")]
+    sectors = [Sector.objects.create(name=name) for name in ("Financeiro", "Comercial")]
+    for index in range(12):
+        ticket = create_ticket(actor=owner, company=companies[index % 2], sector=sectors[index % 2],
+                               title=f"Suporte {index}", description="Fictício", priority="NORMAL")
+    ticket.planner_checklist = [{"id": "abc", "title": "Tarefa de teste", "is_checked": False}]
+    ticket.planner_checklist_total = 1
+    ticket.save()
+    _run_browser(live_server, client, owner, ticket, board=True)
+    ticket.refresh_from_db()
+    assert ticket.planner_checklist_completed == 1
+
+
+def _run_browser(live_server, client, owner, ticket, *, board=False):
     client.force_login(owner)
     root = Path(__file__).resolve().parents[1]
     environment = {
-        **os.environ, "STATUS_UI_URL": live_server.url,
+        **os.environ, "STATUS_UI_BOARD": "1" if board else "", "STATUS_UI_URL": live_server.url,
         "STATUS_UI_COOKIE_NAME": "sessionid", "STATUS_UI_TICKET": str(ticket.pk),
         "STATUS_UI_SESSION": client.cookies["sessionid"].value,
     }

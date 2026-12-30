@@ -19,7 +19,7 @@ from .client import PlannerError, configured_client, configured_read_client
 from .configuration import automation_enabled, bucket_id, selected_plan_id
 from .jobs import defer_graph
 from .models import PlannerTaskProvisioning
-from .portal_moves import apply_planner_status, ensure_no_move
+from .portal_moves import SETTLE, apply_planner_status, ensure_no_move
 
 logger = logging.getLogger(__name__)
 
@@ -507,7 +507,19 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             return _mark_deleted(actor=actor, original=original)
         data = validate_snapshot(snapshot, original)
         details = graph_client.get_task_details(original.planner_task_id) if hasattr(graph_client, "get_task_details") else {}
+        if original.planner_checklist:
+            checklist = details.get("checklist") if isinstance(details, dict) else None
+            if not isinstance(checklist, dict) or any(
+                not isinstance(item, dict) or not isinstance(item.get("isChecked"), bool)
+                or not isinstance(item.get("title"), str) for item in checklist.values()
+            ):
+                raise PlannerError("INVALID_PAYLOAD", "Checklist incompleto. Dados preservados.")
         projection = planner_projection(data, details, graph_client=graph_client)
+        # Uma réplica do Graph pode ainda devolver a versão anterior ao PATCH.
+        if original.planner_checklist != projection["planner_checklist"] and original.events.filter(
+            event_type="CHECKLIST_UPDATED", detected_at__gte=timezone.now() - SETTLE
+        ).exists():
+            raise PlannerError("STALE_RESPONSE", "Alteração recente no checklist. Aguarde um minuto.", status=409)
     except PlannerError as exc:
         Ticket.objects.filter(pk=original.pk, version=original.version).update(
             sync_state=Ticket.SyncState.ERROR,

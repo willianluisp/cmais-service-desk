@@ -261,17 +261,19 @@ class GraphClient:
             raise PlannerError("INVALID_PAYLOAD", "Resposta do Planner inválida.") from None
 
 
-def configured_client():
+def write_configured():
     from .configuration import automation_enabled, bucket_id, selected_plan_id
 
-    if not automation_enabled():
-        raise PlannerError("INTEGRATION_DISABLED", "Integração Planner não está aprovada.")
-    if not all((
+    return automation_enabled() and all((
         getattr(settings, "GRAPH_TENANT_ID", ""),
         getattr(settings, "GRAPH_CLIENT_ID", ""),
         selected_plan_id(),
         bucket_id("PLANNER_INTAKE_BUCKET_ID"),
-    )):
+    ))
+
+
+def configured_client():
+    if not write_configured():
         raise PlannerError("INTEGRATION_DISABLED", "Configuração do Planner incompleta.")
     return GraphClient(token_provider=configured_planner_token_provider())
 

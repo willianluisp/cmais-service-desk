@@ -7,3 +7,14 @@ document.addEventListener("DOMContentLoaded", () => {
     validate();
   });
 });
+
+document.querySelectorAll("[data-departure-type]").forEach((kind) => {
+  const date = kind.form.querySelector("[data-departure-date]");
+  const group = date?.closest(".request-field");
+  if (!group) return;
+  const update = () => {
+    group.hidden = date.disabled = kind.value === "Desligamento imediato";
+  };
+  update();
+  kind.addEventListener("change", update);
+});

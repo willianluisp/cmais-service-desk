@@ -1,0 +1,11 @@
+  {% for ticket in column.cards %}
+    <li><a class="board-card{% if ticket.needs_triage or ticket.reopen_requested_at %} needs-attention{% endif %}" href="{% url 'tickets:detail' ticket.pk %}" draggable="true" data-move-url="{% url 'tickets:move' ticket.pk %}">
+      <span class="board-card-top"><span>{{ ticket.number }}</span><span class="board-priority" data-priority="{{ ticket.priority }}">{{ ticket.get_priority_display }}</span></span>
+      <strong>{{ ticket.title }}</strong>
+      <span class="board-tags">{% if ticket.reopen_requested_at %}<span class="board-flag">Pediu reabertura</span>{% elif ticket.needs_triage %}<span class="board-flag">Sem triagem</span>{% endif %}{% if ticket.company_name_snapshot %}<span class="board-flag board-flag-company"><span class="visually-hidden">Empresa: </span>{{ ticket.company_name_snapshot }}</span>{% endif %}{% if ticket.intake_context.sector_name_snapshot %}<span class="board-flag board-flag-sector"><span class="visually-hidden">Setor: </span>{{ ticket.intake_context.sector_name_snapshot }}</span>{% endif %}</span>
+      <span class="board-line">{{ ticket.requester.get_full_name|default:ticket.requester.username }}{% if ticket.intake_context.service_location %} · {{ ticket.intake_context.service_location }}{% endif %}</span>
+      {% if ticket.waiting_for %}<span class="board-line"><b>Aguardando:</b> {{ ticket.waiting_for }}</span>{% elif ticket.next_action %}<span class="board-line"><b>Próxima ação:</b> {{ ticket.next_action }}</span>{% endif %}
+      <span class="board-foot"><span>{{ ticket.responsible_names|join:", "|default:"Sem responsável" }}</span><time datetime="{{ ticket.created_at|date:'c' }}">{{ ticket.created_at|date:"d/m H:i" }}</time></span>
+    </a></li>
+  {% empty %}{% if column.total == 0 %}<li class="board-empty">Nenhum chamado.</li>{% endif %}{% endfor %}
+  {% if column.cursor %}<li data-more-row><button class="button button-secondary board-more" type="button" data-more="{{ column.cursor }}">Ver mais</button><span role="status"></span></li>{% endif %}

@@ -3,10 +3,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 
+from .filters import TicketFilters
 from .forms import TicketForm
 from .models import Attachment, Ticket
 from .permissions import visible_tickets
@@ -27,6 +28,8 @@ def ticket_list(request):
     tickets = visible_tickets(request.user, Ticket.objects.all())
     if request.GET.get("view") == "mine":
         tickets = tickets.filter(Q(requester=request.user) | Q(opened_by=request.user))
+    advanced = TicketFilters(request.GET, visible=tickets, user=request.user)
+    tickets = advanced.apply(tickets)
     query = request.GET.get("q", "").strip()[:160]
     status = request.GET.get("status", "")
     priority = request.GET.get("priority", "")
@@ -46,10 +49,16 @@ def ticket_list(request):
     )
     params = request.GET.copy()
     params.pop("page", None)
+    # Os cartões de situação trocam só o status e mantêm os demais filtros.
+    others = QueryDict(mutable=True)
+    for key, values in params.lists():
+        if key != "status" and any(values):
+            others.setlist(key, values)
     return render(request, "tickets/list.html", {
+        "advanced": advanced, "has_advanced": any(request.GET.get(k) for k in advanced.fields),
         "page_obj": page, "counts": counts, "q": query, "status": status,
         "priority": priority, "statuses": Ticket.portal_status_labels().items(),
-        "priorities": Ticket.Priority.choices, "filters_query": params.urlencode(),
+        "priorities": Ticket.Priority.choices, "filters_query": params.urlencode(), "other_filters": others.urlencode(),
         "active_page": "tickets",
     })
 
@@ -94,11 +103,13 @@ def ticket_create(request, standard=False):
 
 
 def _progress_percent(ticket):
-    if ticket.planner_checklist_total:
-        percent = round(100 * ticket.planner_checklist_completed / ticket.planner_checklist_total)
-    else:
-        percent = ticket.planner_percent_complete or 0
-    return max(0, min(100, percent))
+    if ticket.is_closed:
+        return 100
+    items = ticket.planner_checklist
+    if not items:
+        return None
+    completed = sum(isinstance(item, dict) and item.get("is_checked") is True for item in items)
+    return min(99, round(100 * completed / len(items)))
 
 
 def _detail(request, ticket, *, bound=None, response_status=200):
@@ -106,7 +117,10 @@ def _detail(request, ticket, *, bound=None, response_status=200):
     from apps.custom_forms.models import FormSubmission
     from apps.custom_forms.services import answer_rows
     from apps.planner_integration.assignees import ticket_assignee_names
+    from apps.planner_integration.client import write_configured
     from apps.tickets.permissions import is_ti
+
+    from .portal_mode import planner_active
 
     can_view_checklist = is_ti(request.user) or is_portal_admin(request.user)
     # Only the percentage reaches requesters; checklist item names stay private.
@@ -118,6 +132,18 @@ def _detail(request, ticket, *, bound=None, response_status=200):
 
     events = ticket.events.select_related("actor")
     events = events.filter(is_internal=False)
+    if not can_view_checklist:
+        public = {
+            "TRIAGED": "Triagem concluída. Atendimento iniciado.",
+            "PLANNED": "Atendimento atualizado.",
+            "TRANSFERRED": "Responsável alterado.",
+            "RESUMED": "Atendimento retomado.",
+            "REOPENED": "Chamado reaberto.",
+        }
+        for event in events:
+            event.summary = public.get(event.event_type, event.summary)
+            event.payload = {}
+        ticket.next_action = ""
     attachments = list(ticket.attachments.all())
     submission = FormSubmission.objects.filter(ticket=ticket).first()
     comments = ticket.comments.filter(is_internal=False).select_related("author")
@@ -142,6 +168,9 @@ def _detail(request, ticket, *, bound=None, response_status=200):
     return render(request, "tickets/detail_portal.html" if board else "tickets/detail.html", {
         **board, "ticket": ticket, "events": events, "attachments": attachments,
         "can_view_planner_checklist": can_view_checklist,
+        "checklist_readonly": can_view_checklist and planner_active() and (
+            not ticket.planner_task_id or ticket.planner_deleted_at or ticket.is_sensitive or not write_configured()
+        ),
         "progress_percent": progress_percent,
         "planner_assignee_names": ticket_assignee_names(ticket) if not ticket.is_sensitive else [],
         "comments": comments,

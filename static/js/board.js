@@ -6,6 +6,35 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!board || !dialog) return;
   const content = dialog.querySelector("[data-move-content]");
   const columns = [...board.querySelectorAll("[data-column]")];
+  board.addEventListener("click", async (event) => {
+    const toggle = event.target.closest(".column-toggle");
+    if (toggle) {
+      const expanded = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", (expanded ? "Recolher " : "Expandir ") + toggle.dataset.label);
+      document.getElementById(toggle.getAttribute("aria-controls")).hidden = !expanded;
+      return;
+    }
+    const more = event.target.closest("[data-more]");
+    if (!more || more.disabled) return;
+    const row = more.closest("[data-more-row]");
+    const url = new URL(location.href);
+    url.searchParams.set("column", more.closest("[data-column]").dataset.column);
+    url.searchParams.set("cursor", more.dataset.more);
+    more.disabled = true;
+    try {
+      const response = await fetch(url, {credentials: "same-origin"});
+      if (!response.ok || response.redirected) throw new Error();
+      const fragment = document.createElement("template");
+      fragment.innerHTML = await response.text();
+      const first = fragment.content.querySelector(".board-card");
+      row.replaceWith(fragment.content);
+      first?.focus({preventScroll: true});
+    } catch {
+      more.disabled = false;
+      row.querySelector("[role=status]").textContent = "Não foi possível carregar. Tente novamente.";
+    }
+  });
   let card = null;
   let request = 0;
 

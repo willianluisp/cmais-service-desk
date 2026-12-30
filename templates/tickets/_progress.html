@@ -1,0 +1,11 @@
+<section class="ticket-section ticket-progress" id="planner-tracking" aria-labelledby="planner-tracking-title">
+  <h2 id="planner-tracking-title">Andamento do chamado</h2>
+  <div class="ticket-progress-head"><span class="ticket-progress-status" data-status="{{ ticket.status }}"><strong id="planner-status-label">{{ ticket.portal_status_label }}</strong></span>{% if progress_percent != None %}<span class="ticket-progress-percent">{{ progress_percent }}% concluído</span>{% endif %}</div>
+  {% if progress_percent != None %}
+    <progress class="ticket-progress-bar" max="100" value="{{ progress_percent }}" aria-label="Andamento do chamado">{{ progress_percent }}%</progress>
+  {% else %}<p class="helptext">Acompanhe o atendimento pelo status e pelo histórico.</p>{% endif %}
+  {% if ticket.status == "AGUARDANDO_SOLICITANTE" %}<p class="ticket-progress-message">O atendimento está aguardando uma atualização para continuar. Se precisarmos de algo, entraremos em contato.</p>{% endif %}
+  {% if can_view_planner_checklist and ticket.planner_checklist_total %}
+    <p class="ticket-progress-caption">{{ ticket.planner_checklist_completed }} de {{ ticket.planner_checklist_total }} ite{{ ticket.planner_checklist_total|pluralize:"m,ns" }}</p>
+  {% endif %}
+</section>

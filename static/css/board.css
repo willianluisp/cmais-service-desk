@@ -47,3 +47,13 @@
 .move-dialog::backdrop { background: rgb(15 32 56 / 45%); }
 .move-dialog h2 { margin: 0 0 6px; font-size: 18px; }
 .move-dialog .form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+
+.board-column ul[hidden] { display: none; }
+.column-toggle { display: grid; place-items: center; width: 32px; height: 32px; margin: -8px -8px -8px 4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #586d82; cursor: pointer; }
+.column-toggle:hover { background: #e9eef4; color: var(--navy); }
+.column-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.column-toggle .ui-icon { width: 16px; height: 16px; transition: transform .15s ease; }
+.column-toggle[aria-expanded=false] .ui-icon { transform: rotate(-90deg); }
+.board-column:has(.column-toggle[aria-expanded=false]) { align-self: start; }
+.board-column:has(.column-toggle[aria-expanded=false]) h2 { margin-bottom: 0; }
+.board-alert a { margin-right: 10px; text-decoration: underline; text-underline-offset: 3px; }

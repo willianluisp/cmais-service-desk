@@ -18,6 +18,17 @@ nav.ticket-stats span { font-size: 13px; color: var(--ink-secondary); }
 .ticket-filters.ticket-form :is(input[type=search][name][id], select) { min-height: 44px; font-size: 14px; border-color: #8494a8; }
 .ticket-filters .button { flex: 0 0 auto; min-width: 96px; font-size: 13px; }
 
+/* Filtros avancados: recolhidos, abaixo dos filtros de sempre */
+.ticket-filters .advanced-filters { flex: 1 0 100%; grid-column: 1 / -1; min-width: 0; }
+.advanced-filters summary { width: fit-content; min-height: 32px; padding: 6px 2px; font-size: 13px; font-weight: 650; color: var(--blue); cursor: pointer; }
+.advanced-filters summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; margin-top: 10px; }
+.filter-grid .form-field { min-width: 0; }
+.ticket-filters.ticket-form .filter-grid input[type=date] { min-height: 44px; font-size: 14px; border-color: #8494a8; }
+.ticket-filters .filter-grid input[type=checkbox] { width: 20px; min-height: 20px; margin: 12px 0; }
+.ticket-filters .filter-grid select:disabled { background: #f4f7fb; color: var(--ink-secondary); }
+.ticket-filters .errorlist { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; font-weight: 600; color: #922a39; }
+
 /* Lista: o assunto e o que mais importa, e a linha inteira abre o chamado */
 .ticket-table-wrap { background: #fff; box-shadow: var(--shadow); }
 .ticket-table caption { padding: 15px 18px; font-size: 14px; font-weight: 650; color: var(--navy); }
@@ -63,7 +74,8 @@ nav.ticket-stats span { font-size: 13px; color: var(--ink-secondary); }
   .ticket-filters > * { min-width: 0; }
   .ticket-filters > .form-field:first-of-type { grid-column: 1 / -1; }
   .ticket-filters.ticket-form :is(input[type=search][name][id], select) { font-size: 16px; }
+  .ticket-filters.ticket-form .filter-grid input[type=date] { font-size: 16px; }
   .ticket-filters .button { width: 100%; }
-  .ticket-filters button:last-child { grid-column: 1 / -1; }
+  .ticket-filters button:not(:has(+ .button)) { grid-column: 1 / -1; }
   .ticket-table td[data-label]:not(.cell-status) { flex-basis: 100%; }
 }

@@ -1,10 +1,24 @@
 {% if can_view_planner_checklist %}
-<div class="planner-internal-checklist">
+<section class="ticket-section planner-internal-checklist">
   {% if is_portal_administrator and ticket.planner_provisioning.last_error_code == 'CHECKLIST_RECONCILIATION' %}
   <div class="notice">O envio teve uma resposta incerta e a lista foi alterada no Planner. Confira a tarefa: o portal não recriará possíveis itens removidos manualmente.</div>
   <form method="post" action="{% url 'planner:accept-checklist-remote' ticket.pk %}">{% csrf_token %}<input type="hidden" name="confirm" value="yes"><button class="button button-secondary" type="submit" data-confirm="Preservar a lista atual do Planner e encerrar a inclusão automática deste checklist? Itens ausentes não serão recriados.">Conferi: manter checklist atual do Planner</button></form>
   {% endif %}
-  {% if ticket.planner_checklist_total %}<ul class="ticket-progress-checklist">{% for item in ticket.planner_checklist %}<li class="{% if item.is_checked %}is-done{% else %}is-pending{% endif %}"><span class="ticket-progress-check" aria-hidden="true">{% if item.is_checked %}✓{% endif %}</span><span class="visually-hidden">{% if item.is_checked %}Concluído:{% else %}Pendente:{% endif %}</span> {{ item.title }}</li>{% endfor %}</ul>{% else %}<p class="helptext">Nenhum item de checklist sincronizado ainda.</p>{% endif %}
+  {% if ticket.planner_checklist %}
+  <h2>Checklist da TI</h2>
+  <form method="post" action="{% url 'tickets:checklist' ticket.pk %}" class="board-checklist">
+    {% csrf_token %}<input type="hidden" name="version" value="{{ ticket.version }}">
+    {% for item in ticket.planner_checklist %}
+      <label><input type="checkbox" name="done" value="{{ item.id }}"{% if item.is_checked %} checked{% endif %}{% if ticket.is_closed or checklist_readonly %} disabled{% endif %}> {{ item.title }}</label>
+    {% endfor %}
+    {% if checklist_readonly and not ticket.is_closed %}<p class="helptext">Somente leitura. Confira o vínculo da tarefa e a autorização de escrita no Planner com a administração.</p>{% elif not ticket.is_closed %}<button class="button button-secondary" type="submit">Salvar checklist</button>{% endif %}
+  </form>
+  {% else %}<p class="helptext">Nenhum item de checklist disponível.</p>{% endif %}
+  {% if planner_coexists and ticket.planner_task_id and not ticket.planner_deleted_at %}
+    <div id="planner-status"><form method="post" action="{% url 'planner:sync' ticket.pk %}" hx-post="{% url 'planner:sync' ticket.pk %}" hx-target="#planner-feedback" hx-disabled-elt="find button">
+      {% csrf_token %}<button class="button button-secondary" type="submit">Sincronizar com o Planner</button>
+    </form><div id="planner-feedback" role="status"></div></div>
+  {% endif %}
   {% if ticket.planner_task_id %}<a class="button button-secondary" href="https://planner.cloud.microsoft/" target="_blank" rel="noopener noreferrer">Personalizar no Planner ↗</a>{% endif %}
-</div>
+</section>
 {% endif %}

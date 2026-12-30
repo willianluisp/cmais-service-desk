@@ -280,19 +280,6 @@ def message(*, actor, ticket_id, body="", upload=None):
         raise
 
 
-@transaction.atomic
-def update_checklist(*, actor, ticket_id, done):
-    """Checklist interno do formulário, visível só para a TI."""
-    if not can_attend(actor):
-        raise PermissionDenied
-    if planner_coexists():  # enquanto o Planner está em uso, o checklist é marcado no cartão
-        raise PermissionDenied
-    ticket = _locked(actor, ticket_id, "message")
-    items = [{**item, "is_checked": str(index) in done} for index, item in enumerate(ticket.planner_checklist)]
-    Ticket.objects.filter(pk=ticket.pk).update(planner_checklist=items, planner_checklist_total=len(items),
-        planner_checklist_completed=sum(item["is_checked"] for item in items))
-
-
 ACTIONS = {"triage": triage, "transfer": transfer, "plan": plan, "wait": wait, "resume": resume, "close": close,
            "dismiss": dismiss, "request_reopen": request_reopen, "reopen": reopen, "refuse_reopen": refuse_reopen,
            "message": message}

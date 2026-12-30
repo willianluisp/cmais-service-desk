@@ -13,7 +13,7 @@ def _field(key, name, kind, label, required=True, options=(), help_text=""):
     }
 
 
-def get_cmais_presets():
+def _original_presets():
     """Return fresh data on each call, with field identity independent of labels/order."""
     def form(key, title, description, icon, fields, *, sensitive=False, restricted=False):
         return {
@@ -103,3 +103,79 @@ def get_cmais_presets():
                     "Informe apenas o necessário para os procedimentos de TI, sem motivos pessoais desnecessários."),
             ], restricted=True),
     ]
+
+
+# Os IDs são estáveis. Só adaptamos perguntas ainda idênticas às originais.
+_REVISIONS = {
+    "support": {
+        "equipment": ("Qual equipamento apresenta o problema?", "Ex.: notebook da recepção ou monitor da sala 2."),
+        "description": ("Descrição do problema", "O que você tentou fazer e o que aconteceu? Se apareceu um erro, copie a mensagem sem senhas."),
+        "started": ("Quando você percebeu o problema?", "Se não souber a data, deixe em branco."),
+    },
+    "access": {
+        "employee": ("Para quem é o acesso?", "Deixe em branco se for para o solicitante.", False),
+        "reason": ("Justificativa do acesso", "Indique a pasta ou função, o nível de acesso e a tarefa que depende dele. Se houver erro, descreva-o."),
+        "date": ("Até quando precisa do acesso?", "Informe o prazo para atendimento, se houver."),
+    },
+    "printers": {
+        "printer": ("Impressora ou equipamento", "Informe o nome que aparece no computador ou identifique o aparelho pela localização."),
+        "description": ("Descrição", "O que acontece ao imprimir ou digitalizar? Para instalação, indique em qual computador."),
+    },
+    "microsoft365": {
+        "service": ("Em qual serviço você precisa de ajuda?", ""),
+        "description": ("Descrição do problema ou configuração", "Informe se usa o aplicativo ou o navegador e o que acontece. Não envie senhas nem códigos de verificação."),
+    },
+    "equipment": {
+        "employee": ("Quem vai usar o equipamento?", "Preencha apenas se for outra pessoa.", False),
+        "reason": ("Justificativa do pedido", "Para qual atividade precisa do equipamento? Se for uma troca, explique o motivo."),
+        "quantity": ("Quantas unidades são necessárias?", "Informe um número inteiro a partir de 1. A compra depende de aprovação."),
+    },
+    "software": {
+        "program": ("Qual programa e versão?", "Se não souber a versão, informe apenas o nome."),
+        "equipment": ("Em qual computador?", "Ex.: meu notebook ou computador da recepção."),
+        "reason": ("Justificativa ou instruções de configuração", "Se necessário, indique a licença disponível ou a configuração desejada.", False),
+    },
+    "offboarding": {
+        "date": ("Data do desligamento, se diferente do bloqueio", "", False),
+        "block_at": ("Quando a TI deve bloquear os acessos?", "Informe a data e a hora de Brasília."),
+        "systems": ("Quais acessos a TI deve revisar?", "Marque os que conhece. A TI verificará os demais.", False),
+        "notes": ("Orientações adicionais para a TI", "Ex.: quem receberá os arquivos de trabalho. Não informe o motivo do desligamento."),
+    },
+}
+
+
+def get_cmais_presets():
+    presets = _original_presets()
+    for preset in presets:
+        key = preset["provision_key"]
+        fields = {field["id"]: field for field in preset["fields"]}
+        for name, (label, help_text, *required) in _REVISIONS[key].items():
+            field = fields[str(uuid5(FIELD_NAMESPACE, f"cmais:{key}:{name}"))]
+            field.update(label=label, help_text=help_text)
+            if required:
+                field["required"] = required[0]
+    return presets
+
+
+def intake_snapshot(snapshot):
+    """Aplica a revisão somente a novas solicitações, sem editar definições ou históricos."""
+    original = {f["id"]: f for p in _original_presets() for f in p["fields"]}
+    revised = {f["id"]: f for p in get_cmais_presets() for f in p["fields"]}
+    # Mudanças de obrigatoriedade são exclusivas dos novos modelos.
+    fields = [
+        revised[f["id"]] if f == original.get(f["id"]) and revised[f["id"]]["required"] == f["required"] else f
+        for f in snapshot["fields"]
+    ]
+    if "admissão" in snapshot.get("title", "").casefold() or "admissao" in snapshot.get("title", "").casefold():
+        hints = {
+            "nome completo": "Informe o nome completo de quem vai iniciar na empresa.",
+            "data de admissão": "A TI usará essa data para organizar a preparação dos acessos.",
+            "acessos": "Indique os sistemas e pastas necessários para a função. Não envie senhas.",
+            "equipamentos": "Indique os equipamentos necessários ou os que já estão disponíveis.",
+        }
+        fields = [
+            {**field, "help_text": hints[field["label"].strip().casefold()]}
+            if not field.get("help_text") and field["label"].strip().casefold() in hints else field
+            for field in fields
+        ]
+    return {**snapshot, "fields": fields}

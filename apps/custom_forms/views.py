@@ -204,7 +204,9 @@ def choose(request):
 @never_cache
 def request_form(request, pk):
     definition = get_object_or_404(available_forms(request.user), pk=pk)
-    published = definition.published_snapshot
+    from .presets import intake_snapshot
+
+    published = intake_snapshot(definition.published_snapshot)
     initial = {}
     if request.method == "GET":
         from apps.sectors.intake import intake_selection

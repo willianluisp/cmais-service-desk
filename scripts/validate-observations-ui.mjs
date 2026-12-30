@@ -100,8 +100,8 @@ try {
   await until(`!document.querySelector('[data-observation-ticket]').hidden`);
   assert.equal(await evaluate('localStorage.length'), 0, 'Listing must not mark read');
   await screenshot('list-unread-desktop');
+  // A tela inicial mostra só os números; abri-la também não marca nada como lido.
   await navigate('/');
-  await until(`!document.querySelector('[data-observation-ticket]').hidden`);
   assert.equal(await evaluate('localStorage.length'), 0, 'Dashboard must not mark read');
   await navigate('/chamados/' + ticket + '/');
   await until(`!document.querySelector('[data-observation-ticket]').hidden`);

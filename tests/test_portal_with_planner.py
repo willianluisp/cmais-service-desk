@@ -302,12 +302,60 @@ def test_switch_stops_planner_only_when_asked(settings, ticket, people):
     assert not PlannerPortalMove.objects.exists()
 
 
-def test_checklist_is_marked_in_planner(client, ticket, people):
-    Ticket.objects.filter(pk=ticket.pk).update(planner_checklist=[{"id": "1", "title": "Conferir cabo", "is_checked": False}])
+def test_checklist_is_marked_in_planner(client, ticket, people, planner, monkeypatch, settings):
+    settings.GRAPH_TENANT_ID = settings.GRAPH_CLIENT_ID = "fake"
+    remote = {"1": {"title": "Conferir cabo", "isChecked": False},
+              "2": {"title": "Item externo", "isChecked": True}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "details", "checklist": remote}
+    read(ticket, planner)
+    monkeypatch.setattr("apps.tickets.checklist.configured_client", lambda: planner)
     client.force_login(people["bruno"])
+    path = reverse("tickets:checklist", args=[ticket.pk])
+    assert "Salvar checklist" in client.get(reverse("tickets:detail", args=[ticket.pk])).content.decode()
+    payload = {"done": ["1", "2"], "version": ticket.version}
+    planner.patch_task_checklist = MagicMock(side_effect=PlannerError("CONFLICT", "erro", status=412))
+    assert "Não foi possível confirmar" in client.post(path, payload, follow=True).content.decode()
+    ticket.refresh_from_db()
+    assert ticket.planner_checklist_completed == 1
+
+    def patch(task_id, *, checklist, etag):
+        assert etag == "details" and list(checklist) == ["1"]
+        remote["1"]["isChecked"] = checklist["1"]["isChecked"]
+
+    planner.patch_task_checklist.side_effect = patch
+    assert "Checklist salvo" in client.post(path, payload, follow=True).content.decode()
+    read(ticket, planner)
+    assert ticket.planner_checklist_completed == 2
+    assert "Checklist salvo" not in client.post(path, payload, follow=True).content.decode()
+    remote["1"]["title"] = "Mudou no Planner"
+    client.post(path, {"version": ticket.version})
+    assert planner.patch_task_checklist.call_count == 2
+    with pytest.raises(PlannerError, match="Alteração recente"):
+        read(ticket, planner)
+    ticket.refresh_from_db()
+    assert ticket.planner_checklist_completed == 2
+
+
+def test_read_only_planner_and_concurrent_change(client, ticket, people, planner, monkeypatch, settings):
+    remote = {"1": {"title": "Rede", "isChecked": False}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "v1", "checklist": remote}
+    read(ticket, planner)
+    client.force_login(people["bruno"])
+    settings.PLANNER_ENABLED = False
     page = client.get(reverse("tickets:detail", args=[ticket.pk])).content.decode()
-    assert "marque os itens no Planner" in page and "Salvar checklist" not in page
-    assert client.post(reverse("tickets:checklist", args=[ticket.pk]), {"done": "0"}).status_code == 403
+    assert "Somente leitura" in page and "Salvar checklist" not in page
+    settings.PLANNER_ENABLED = True
+
+    def patch(task_id, *, checklist, etag):
+        remote["1"]["isChecked"] = True
+        Ticket.objects.filter(pk=ticket.pk).update(priority="ALTA", version=ticket.version + 1)
+
+    planner.patch_task_checklist = patch
+    monkeypatch.setattr("apps.tickets.checklist.configured_client", lambda: planner)
+    client.post(reverse("tickets:checklist", args=[ticket.pk]), {"version": ticket.version, "done": "1"})
+    ticket.refresh_from_db()
+    assert ticket.priority == "ALTA" and ticket.planner_checklist_completed == 1
+    assert ticket.events.filter(event_type="CHECKLIST_UPDATED", is_internal=True, actor=people["bruno"]).exists()
 
 
 def test_client_sends_the_etag_and_asks_for_the_result():
