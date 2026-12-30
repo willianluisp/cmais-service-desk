@@ -36,7 +36,7 @@ def assert_official_favicon(response):
 
 @pytest.mark.parametrize('url', ['/', '/login/', '/conta/recuperar/', '/conta/recuperar/enviado/'])
 def test_public_pages_use_official_favicon(client, url):
-    assert_official_favicon(client.get(url))
+    assert_official_favicon(client.get(url, follow=True))
 
 
 @pytest.mark.django_db

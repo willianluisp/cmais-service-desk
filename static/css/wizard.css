@@ -1,0 +1,87 @@
+/* Abertura de chamado: etapas, escolhas, formulario e resumo. */
+.wizard-layout { grid-template-columns: minmax(0,1fr) 300px; gap: 18px; }
+.page-heading p:not(.eyebrow) { font-size: 15px; color: var(--ink-secondary); }
+.wizard-main > .helptext, .wizard-main [data-context-help] { font-size: 14px; color: var(--ink-secondary); margin: 0 0 18px; }
+.wizard-layout .wizard-main h2 { font-size: 20px; }
+.wizard-layout a:focus-visible, .wizard-layout button:focus-visible { outline-color: var(--focus); }
+
+/* Etapas: a que ja passou ganha o sinal de feito */
+.intake-progress li { flex: 1 1 auto; font-size: 12px; white-space: nowrap; }
+.intake-progress li:last-child { flex: 0 0 auto; }
+.intake-progress li span { font-size: 12px; }
+.intake-progress li[aria-current=step] { font-weight: 700; color: var(--navy); }
+.intake-progress li:has(~ li[aria-current=step]) { color: #126a55; }
+.intake-progress li:has(~ li[aria-current=step])::after { background: #a9dfca; }
+.intake-progress li:has(~ li[aria-current=step]) span, .aside-step.is-done > span { background: var(--greenbg); border-color: #a9dfca; color: #126a55; font-size: 0; }
+.intake-progress li:has(~ li[aria-current=step]) span::before, .aside-step.is-done > span::before { content: "\2713"; font-size: 13px; font-weight: 800; }
+
+.intake-progress [data-step] { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 4px; margin-inline-start: -4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.intake-progress li:not([aria-current=step]) [data-step]:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
+.intake-progress li[aria-current=step] [data-step] { cursor: default; }
+.step-error { margin: 14px 0 0; padding: 12px 16px; border: 1px solid #f3c4ca; border-radius: var(--radius-small); background: var(--redbg); color: #922a39; font-size: 14px; }
+.wizard-layout .ticket-form .field-errors { margin: 6px 0 0; color: #922a39; font-size: 13px; font-weight: 600; }
+.wizard-layout .ticket-form :is(input, select, textarea)[aria-invalid=true]:not([type=checkbox]):not([type=radio]):not([type=hidden]) { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+
+/* Escolhas */
+.selection-context { margin-bottom: 14px; padding: 6px 16px; font-size: 14px; background: #f8fafd; }
+.choice, .wizard-layout .request-card { align-items: center; padding: 16px; box-shadow: none; }
+.choice { min-height: 76px; }
+.choice b { margin: 0; font-size: 15px; }
+.choice small { margin-top: 2px; font-size: 13px; color: var(--ink-secondary); }
+.choice-check, .request-card-arrow { align-self: center; font-size: 18px; color: var(--blue); }
+[data-context-content] .choice { font-size: 15px; font-weight: 650; }
+.wizard-layout .request-card h2 { margin: 0 0 3px; font-size: 15px; }
+.wizard-layout .request-card .eyebrow { display: block; }
+.wizard-layout .request-card p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-secondary); }
+.request-card-icon { align-self: center; }
+
+/* Formulario */
+.wizard-layout .ticket-form :is(.request-field, .form-field) { display: block; }
+.wizard-layout .ticket-form :is(.request-field, .form-field) > label { display: block; margin: 0 0 6px; font-size: 14px; }
+.wizard-layout .ticket-form .request-field > .helptext { margin: -2px 0 8px; font-size: 13px; color: var(--ink-secondary); }
+.wizard-layout .ticket-form > [data-request-fields] { gap: 22px; }
+.wizard-layout .ticket-form :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea) { min-height: 46px; font-size: 15px; border-color: #8494a8; }
+[data-optional] > label::after, [data-optional] legend::after { content: " (opcional)"; font-weight: 400; color: var(--ink-secondary); }
+.wizard-layout .review-answers dt, .wizard-layout .review-answers dd { font-size: 14px; }
+
+/* Resumo */
+.wizard-aside { top: calc(var(--header-height, 65px) + 20px); max-height: calc(100dvh - var(--header-height, 65px) - 40px); overflow-y: auto; }
+.wizard-aside h2 { margin: 0 0 8px; font-size: 16px; color: var(--navy); }
+.aside-steps { margin: 0; padding: 0; list-style: none; }
+.aside-step { align-items: center; }
+.aside-step > div { min-width: 0; }
+.aside-step > span:first-child { width: 26px; height: 26px; font-size: 12px; color: var(--ink-secondary); }
+.aside-step.is-done > span:first-child { font-size: 0; }
+.aside-step strong { font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.wizard-aside .aside-step small { margin-top: 1px; font-size: 14px; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.wizard-aside .aside-step.is-done small { color: var(--navy); font-weight: 650; }
+.aside-answers { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.aside-answers h3 { margin: 0 0 6px; font-size: 14px; color: var(--navy); }
+.aside-empty { margin: 0; font-size: 13px; color: var(--ink-secondary); }
+.aside-answers dl { margin: 0; }
+.aside-answers dt { margin-top: 10px; font-size: 12px; color: var(--ink-secondary); }
+.aside-answers dd { display: -webkit-box; overflow: hidden; margin: 1px 0 0; font-size: 14px; line-height: 1.45; color: var(--navy); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.wizard-aside .notice { margin: 16px 0 0; font-size: 13px; }
+
+@media (min-width: 981px) and (max-width: 1180px) { .wizard-layout { grid-template-columns: minmax(0,1fr) 260px; } .wizard-aside { display: block; } }
+@media (max-width: 980px) {
+  /* Sem espaco ao lado: vira uma faixa no topo, so com o que ja foi escolhido. */
+  .wizard-layout { grid-template-columns: minmax(0,1fr); }
+  .wizard-aside { display: block; order: -1; position: static; max-height: none; padding: 14px 16px; }
+  .wizard-aside:not(:has(.is-done)), .wizard-aside :is(.notice, .aside-answers), .aside-step:not(.is-done) { display: none; }
+  .wizard-aside h2 { font-size: 14px; }
+  .wizard-main .selection-context > span { display: none; }
+  .aside-steps { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+  .aside-step, .aside-step:not(:last-child) { padding: 0; border: 0; }
+}
+@media (max-width: 700px) {
+  .intake-progress li { flex: 1 1 auto; font-size: 0; }
+  .intake-progress li:not([aria-current=step]) { gap: 0; }
+  .intake-progress li[aria-current=step] { flex: 0 0 auto; font-size: 13px; }
+  .intake-progress li:not(:last-child)::after { min-width: 4px; margin-inline: 4px; }
+  .intake-progress [data-step] { gap: 6px; padding: 0; margin: 0; }
+  .intake-progress li:not([aria-current=step]) [data-step] { gap: 0; }
+  .wizard-layout .ticket-form :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; }
+}
+@media (max-width: 520px) { .choice-grid { grid-template-columns: minmax(0,1fr); } .aside-steps { flex-direction: column; } }
+.wizard-aside:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

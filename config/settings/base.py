@@ -13,6 +13,8 @@ DEBUG = False
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 PORTAL_BASE_URL = env("PORTAL_BASE_URL", default="")
+# Nomes mostrados em "Esqueceu a senha?". Ficam so no ambiente: o repositorio e publico.
+TI_CONTACTS = env.list("TI_CONTACTS", default=[])
 
 INSTALLED_APPS = [
     "django.contrib.admin",

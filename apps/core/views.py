@@ -23,7 +23,7 @@ def home(request):
             "recent_tickets": tickets.select_related("category")[:5],
             "quick_forms": available_forms(request.user)[:3],
         })
-    return render(request, "portal/home.html", {"active_page": "home"})
+    return redirect("login")
 
 
 @require_GET

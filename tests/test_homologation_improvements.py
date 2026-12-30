@@ -225,15 +225,15 @@ def test_internal_home_and_shared_brand(client, manager):
     for path in ('/', '/login/', '/admin/', '/admin/auth/user/', '/admin/auth/user/add/'):
         response = client.get(path)
         if response.status_code == 200:
-            assert b'brand/cmais-logo.svg' in response.content
+            assert 'alt="C+ Contabilidade"' in response.content.decode()
     home = client.get('/')
     assert 'Abrir solicitação' in home.content.decode()
     assert 'Acompanhar meus chamados' in home.content.decode()
     assert b'institucional.avif' not in home.content
-    client.logout()
-    home = client.get('/')
-    assert b'empresa.webp' not in home.content and b'corporate-banner' not in home.content
-    assert '>Login ' in home.content.decode()
+    left = client.post('/logout/', follow=True)
+    assert left.redirect_chain[-1][0] == '/login/'
+    assert b'empresa.webp' not in left.content and b'corporate-banner' not in left.content
+    assert 'Entre na sua conta' in left.content.decode()
 
 
 def test_admin_facets_and_edit_controls(client, manager, django_user_model):

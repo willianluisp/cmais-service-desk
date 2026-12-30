@@ -1,0 +1,3 @@
+{% if ti_contacts %}<ul class="ti-contacts" aria-label="Pessoas da TI no Teams">
+{% for pessoa in ti_contacts %}<li><span class="avatar" aria-hidden="true">{{ pessoa.iniciais }}</span><strong>{{ pessoa.nome }}</strong></li>
+{% endfor %}</ul>{% endif %}

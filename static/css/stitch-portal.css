@@ -34,7 +34,7 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .page-heading { margin-bottom: 25px; }
 .page-heading h1 { color: var(--navy); margin: 7px 0 8px; }
 .page-heading p:not(.eyebrow), .lead { color: #586d82; font-size: 13px; line-height: 1.6; margin-top: 0; }
-.eyebrow { font-size: 10px; color: #557caa; font-weight: 720; letter-spacing: .9px; }
+.eyebrow { font-size: 11px; color: #4a6d98; font-weight: 720; letter-spacing: .9px; }
 .eyebrow::before { display: none !important; }
 .button { min-height: 44px; font-size: 12px; padding: 10px 15px; border-radius: 9px; font-weight: 680; border: 1px solid var(--line); gap: 8px; }
 .button-primary { background: var(--blue); color: #fff; border: 1px solid var(--blue); }
@@ -197,15 +197,45 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .timeline small { font-size: 11px; }
 .footer { padding: 16px 36px; font-size: 10px; color: #586d82; }
 .login-screen { max-width: none; width: 100%; padding: 0; margin: 0; }
-.login-visual { min-height: 100dvh; }
-.login-logo img { display: block; width: 260px; height: auto; background: #fff; padding: 12px; border-radius: 10px; }
-.login-title { color: #fff; margin-bottom: 20px; font-size: 35px; letter-spacing: -1.5px; }
+.login-visual { --ring: min(35vw, 52vh, 600px); min-height: 100dvh; }
+/* Uma placa com as tres marcas. A Astax tem letras brancas e precisa do fundo escuro. */
+.login-logo { display: flex; gap: 0; width: 100%; max-width: 570px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px #35507a; position: relative; z-index: 2; }
+.login-logo:focus-visible { outline: 3px solid #93b7ed; outline-offset: 4px; }
+.login-logo .brand-cell { flex: 1 1 0; min-width: 0; height: 78px; display: grid; place-items: center; padding: 12px 18px; border-radius: 0; background: #fff; }
+.login-logo .brand-cell-solucoes { border-left: 1px solid var(--line); }
+.login-logo .brand-cell-astax { background: var(--brand-plate-dark); }
+.brand-cell img { display: block; width: 100%; height: 42px; object-fit: contain; }
+.brand-cell-solucoes img { height: 38px; }
+.login-title { color: #fff; margin-bottom: 20px; font-size: 42px; letter-spacing: -1.5px; max-width: 500px; text-wrap: balance; }
+.login-title::before { content: ""; display: block; width: 84px; height: 5px; margin-bottom: 24px; border-radius: 3px; background: var(--brand-line); }
+.login-visual .login-desc { max-width: 440px; font-size: 16px; color: #c3d2e6; }
+.login-visual .login-footer { font-size: 13px; color: #b0c3da; max-width: calc(50vw - 75px - var(--ring) * .67); }
+/* Anel com as cores das tres marcas: so o arco visivel (250 a 380 graus) recebe cor. */
+.login-visual::after { width: var(--ring); height: var(--ring); right: calc(var(--ring) * -.33); bottom: calc(var(--ring) * -.43); border: 0; opacity: .9; background: conic-gradient(from 250deg, var(--brand-cmais) 0 51deg, var(--brand-solucoes) 51deg 90deg, var(--brand-astax) 90deg 142deg, transparent 142deg); -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 76.5%); mask: radial-gradient(closest-side, transparent 76%, #000 76.5%); }
 .login-form-wrap .access-panel { box-shadow: none; border: 0; padding: 0; background: transparent; margin-top: 28px; }
-.login-form-wrap .access-panel > .pill, .login-form-wrap .access-panel > h2 { display: none; }
-.login-form-wrap .access-panel > .pill + h2 + p { display: none; }
-.login-form-wrap .access-panel > .notice { margin-bottom: 0; }
-.login-form .ticket-form .button { width: 100%; }
-.login-form .lead { font-size: 13px; color: #586d82; }
+.login-form { width: min(100%, 400px); }
+.login-form .eyebrow { font-size: 12px; color: #4a6d98; }
+.login-form h1 { font-size: 30px; margin: 6px 0 8px; }
+.login-form .lead { font-size: 15px; color: var(--ink-secondary); margin: 0; }
+.login-form .ticket-form label { font-size: 14px; }
+.login-form .ticket-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]) { min-height: 50px; font-size: 16px; border-color: #8494a8; }
+.login-form .ticket-form .button { width: 100%; min-height: 50px; font-size: 15px; }
+.login-form .login-password-recovery { font-size: 14px; }
+.login-form .ticket-form .form-field { margin-bottom: 20px; }
+.login-form :is(a, .button):focus-visible { outline-color: var(--focus); }
+.login-form .login-error { margin-bottom: 22px; padding: 13px 16px; border: 1px solid #f3c4ca; border-radius: var(--radius-small); background: var(--redbg); }
+.login-form .login-error p { margin: 0; font-size: 14px; line-height: 1.5; color: #922a39; }
+.login-form .login-note { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; line-height: 1.6; color: var(--ink-secondary); }
+.login-form .login-note strong { display: block; color: var(--ink); font-weight: 650; }
+.login-form .login-note p { margin: 4px 0 0; font-size: 13px; color: var(--ink-secondary); text-wrap: balance; }
+.login-form .access-panel:has(> h1) { margin-top: 0; }
+.login-form .access-panel > .lead { margin-bottom: 28px; }
+.login-form .access-panel > .button { width: 100%; min-height: 50px; margin-top: 12px; font-size: 15px; }
+.login-form .access-panel > .notice { margin: 0 0 12px; font-size: 14px; }
+.ti-contacts { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 12px; }
+.ti-contacts li { display: flex; align-items: center; gap: 12px; padding: 11px 16px; font-size: 15px; color: var(--ink); }
+.ti-contacts li + li { border-top: 1px solid var(--line); }
+.ti-contacts strong { font-weight: 650; overflow-wrap: anywhere; }
 .first-access-page .first-access-card { box-shadow: var(--shadow); border-radius: 17px; }
 .error-page { padding-top: 40px; }
 @media (max-width: 1180px) { .stitch-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .stitch-stats .stat-total { grid-column: 1 / -1; } .wizard-aside { display: none; } }
@@ -235,9 +265,11 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
   .intake-progress li[aria-current=step] { font-size: 11px; flex: 1.8; gap: 5px; }
   .wizard-main.ticket-section { padding: 20px; }
   .review-answers { grid-template-columns: 100px minmax(0,1fr); }
-  .login-visual { padding: 40px 32px; }
-  .login-form-wrap { padding: 32px; }
-  .login-title { font-size: 28px; }
+  .login-screen { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+  .login-visual { display: block; min-height: 0; padding: 22px; }
+  .login-visual::after, .login-visual > div, .login-visual .login-footer { display: none; }
+  .login-logo { margin-inline: auto; }
+  .login-form-wrap { padding: 36px 32px; place-items: start center; }
   .ticket-table td { grid-template-columns: 100px minmax(0,1fr); }
 }
 @media (max-width: 520px) {
@@ -255,7 +287,10 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
   .request-cards { grid-template-columns: minmax(0,1fr); }
   .wizard-main.ticket-section { padding: 18px; }
   .ticket-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]), .ticket-form select, .ticket-form textarea { font-size: 16px; }
-  .login-form-wrap { padding: 32px 22px; min-height: 100dvh; }
+  .login-form-wrap { padding: 32px 22px; }
+  .login-logo .brand-cell { height: 62px; padding: 9px; }
+  .brand-cell img { height: 28px; }
+  .brand-cell-solucoes img { height: 25px; }
 }
 
 /* Detalhe do chamado: cabecalho e card de andamento */
@@ -301,3 +336,69 @@ main { max-width: 1500px; padding: 33px 36px 58px; }
 .is-done .ticket-progress-check { background: var(--green); border-color: var(--green); color: #fff; }
 @media (max-width: 760px) { .ticket-detail-heading h1.ticket-detail-title { font-size: 24px; } .ticket-back-button { width: 100%; justify-content: center; } }
 .ticket-progress-message { font-size: 14px; color: var(--navy); margin: 4px 0 0; line-height: 1.5; }
+
+/* Cores das tres marcas: usar so em detalhes, nunca para indicar estado. */
+:root { --brand-plate-dark: #0a1428; --brand-cmais: #80b21c; --brand-solucoes: #007fc1; --brand-astax: #c9994f; --brand-line: linear-gradient(90deg, var(--brand-cmais) 33.3%, var(--brand-solucoes) 33.3% 66.6%, var(--brand-astax) 66.6%); }
+
+/* Tela inicial */
+.dashboard .hero::before { content: none; }
+.dashboard .hero .eyebrow { font-size: 12px; color: #4a6d98; }
+.dashboard .hero .eyebrow::before { content: "" !important; display: block !important; width: 64px; height: 4px; margin: 0 0 16px; border-radius: 3px; background: var(--brand-line); }
+.dashboard .hero h1 { font-size: 32px; }
+.dashboard .hero p:not(.eyebrow) { max-width: 600px; text-wrap: balance; font-size: 15px; color: var(--ink-secondary); }
+.dashboard .hero-action .button { min-height: 48px; padding-inline: 20px; font-size: 14px; }
+.dashboard .hero-action .small { font-size: 13px; color: var(--ink-secondary); }
+.dashboard .stat b { font-size: 28px; }
+.dashboard .stat small { font-size: 13px; color: var(--ink-secondary); margin-top: 3px; }
+.dashboard .section-heading { font-size: 17px; }
+.dashboard .ticket-status { font-size: 12px; }
+.dashboard .shortcut { transition: border-color .15s ease, background-color .15s ease; }
+.dashboard .shortcut:hover { border-color: var(--blue); background: #f8fafd; }
+.dashboard a:focus-visible { outline-color: var(--focus); }
+
+.dashboard .hero { background: linear-gradient(105deg, #fff 55%, var(--blue2) 100%); }
+.dashboard a.stat { position: relative; color: inherit; transition: border-color .15s ease, background-color .15s ease; }
+.dashboard a.stat:hover { border-color: #a9c9f1; background: #f8fafd; }
+.dashboard a.stat[aria-expanded=true] { border-color: var(--blue); background: #f8fafd; }
+.stat-copy { flex: 1; min-width: 0; }
+.stat-chevron { color: var(--ink-muted); line-height: 0; }
+.stat-chevron .ui-icon { width: 16px; height: 16px; transition: transform .15s ease; }
+[aria-expanded=true] > .stat-chevron .ui-icon { transform: rotate(180deg); }
+.stat-tickets { margin-top: 14px; overflow: hidden; }
+.stat-tickets .card-head { padding: 16px 20px; }
+.stat-tickets .section-heading:focus { outline: none; }
+.stat-tickets-actions { display: flex; gap: 8px; }
+.stat-tickets .ticket-table-wrap { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.stat-tickets .ticket-table caption { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.needs { margin-top: 30px; }
+.needs-head p { margin: 4px 0 16px; font-size: 14px; color: var(--ink-secondary); }
+.needs-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+.needs-grid .shortcut { margin: 0; padding: 18px; align-items: flex-start; border-radius: 15px; box-shadow: var(--shadow); }
+.needs-grid .shortcut > .ui-icon { align-self: center; }
+.dashboard .shortcut-main b { font-size: 15px; }
+.dashboard .shortcut-main small { font-size: 13px; line-height: 1.5; color: var(--ink-secondary); }
+.needs .notice { margin: 16px 0 0; font-size: 13px; line-height: 1.6; }
+@media (max-width: 1180px) { .needs-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 520px) { .stat-chevron { position: absolute; top: 12px; right: 10px; } }
+@media (max-width: 820px) { .ticket-table td > .ticket-status { justify-self: start; } }
+@media (max-width: 620px) { .needs-grid { grid-template-columns: minmax(0,1fr); gap: 10px; } .stat-tickets .card-head { flex-direction: column; align-items: stretch; } .stat-tickets-actions .button { flex: 1; } }
+
+/* Menu, topo e rodape: textos de apoio legiveis */
+.brand-service > span, .side-footer, .footer { font-size: 12px; }
+.nav-label { font-size: 11px; }
+.topbar-label { font-size: 13px; color: var(--ink-secondary); }
+@media (min-width: 1181px) and (max-width: 1420px) {
+  .dashboard .stitch-stats { grid-template-columns: repeat(4, minmax(0,1fr)) auto; gap: 12px; }
+  .dashboard .stat { padding: 17px 14px; gap: 11px; }
+  .dashboard .stat-icon { width: 38px; height: 38px; }
+  .dashboard .stat small { white-space: nowrap; }
+}
+@media (min-width: 1181px) and (max-width: 1250px) { .dashboard .stat { padding-inline: 11px; gap: 8px; } .dashboard .stat small { font-size: 12px; } }
+@media (max-width: 820px) { .dashboard .hero h1 { font-size: 27px; } }
+@media (max-width: 520px) {
+  .dashboard .hero h1 { font-size: 25px; }
+  .dashboard .hero-action { align-items: stretch; width: 100%; }
+  .dashboard .hero > div:first-child { width: 100%; }
+  .dashboard .hero-action .small { text-align: center; }
+  .dashboard .stat b { font-size: 25px; }
+}
