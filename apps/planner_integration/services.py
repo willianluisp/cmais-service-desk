@@ -419,6 +419,15 @@ def planner_projection(task, details, *, graph_client=None):
     }
 
 
+def checklist_changes(before, after):
+    """Itens marcados e desmarcados entre duas leituras, com o título vigente. Item novo ou removido não conta."""
+    old = {item["id"]: item["is_checked"] for item in before
+           if isinstance(item, dict) and "id" in item and "is_checked" in item}
+    changed = [item for item in after if item["id"] in old and old[item["id"]] != item["is_checked"]]
+    return {"checked": [item["title"] for item in changed if item["is_checked"]],
+            "unchecked": [item["title"] for item in changed if not item["is_checked"]]}
+
+
 def _confirm_deleted(ticket, client):
     # A task 404 can also hide an access problem. Verify plan access and absence
     # from its complete list before requiring a second task-specific 404.
@@ -575,6 +584,7 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
         )
         if changed:
             previous_status = current.status
+            marks = checklist_changes(current.planner_checklist, projection["planner_checklist"])
             current.status = status
             current.planner_bucket_id = data["bucketId"]
             current.planner_percent_complete = data["percentComplete"]
@@ -639,5 +649,13 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             )
             enqueue_event(event)
             events.append({"id": event.pk, "summary": summary, "detected_at": now.isoformat()})
+            if marks["checked"] or marks["unchecked"]:
+                # O Planner não informa quem marcou nem a hora exata: fica a hora da leitura.
+                TicketEvent.objects.get_or_create(
+                    idempotency_key="planner-checklist:" + digest,
+                    defaults={"ticket": current, "event_type": "CHECKLIST_PLANNER",
+                              "origin": TicketEvent.Origin.PLANNER_SYNC, "actor": None, "is_internal": True,
+                              "payload": marks, "summary": "Marcações recebidas do Planner, sem autor identificado.", "detected_at": now},
+                )
         current.save(update_fields=fields)
         return _result(current, changed, events)

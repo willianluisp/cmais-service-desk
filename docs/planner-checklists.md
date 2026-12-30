@@ -38,11 +38,13 @@ No detalhe de um chamado autorizado, o TI vê a projeção interna e **Personali
 
 Administradores existentes (`ADMIN_PORTAL` ou superusuário) configuram os modelos. A visualização interna exige `TECNICO_TI`, `SUPERVISOR_TI` ou administração, além do acesso prévio ao chamado pela política `visible_tickets`. Pertencer ao TI não concede acesso geral aos chamados. As regras existentes de `TicketAccess` e demais permissões não foram ampliadas.
 
-Solicitantes comuns recebem um objeto de detalhe com checklist e contadores removidos antes da renderização. Os itens não entram no snapshot público, nos cards, nos campos de solicitação ou no JSON de Atualizar status. O histórico de conferência é interno e segue o filtro existente. Não há endpoint público de edição de itens. Permissões Microsoft e login local permanecem inalterados; no Planner, a visibilidade continua seguindo o acesso já concedido pela organização.
+Solicitantes comuns recebem um objeto de detalhe com checklist e contadores removidos antes da renderização. Os itens não entram no snapshot público, nos cards, nos campos de solicitação ou no JSON de Atualizar status. O histórico do checklist é interno: só a TI e a administração o recebem. Não há endpoint público de edição de itens. Permissões Microsoft e login local permanecem inalterados; no Planner, a visibilidade continua seguindo o acesso já concedido pela organização.
 
 ## Marcação no portal e andamento
 
 A TI ou a administração com acesso ao chamado envia os IDs marcados e a versão exibida. Chamados fechados não aceitam edição. O servidor valida a versão sob a trava por chamado e confere novamente antes de persistir. Um evento interno registra o autor da alteração, sem enviar aviso.
+
+O histórico do chamado mostra à TI e à administração quem alterou, quando e quais itens foram marcados ou desmarcados. Os títulos ficam gravados em `TicketEvent.payload` (`checked` e `unchecked`), como estavam na hora da alteração. O solicitante não recebe esses eventos. Marcações que chegam do Planner aparecem quando a sincronização as lê, sem autor e com a hora da leitura, porque o Planner não informa esses dados. Eventos anteriores a esta mudança aparecem sem a lista de itens.
 
 Com Planner ativo, a escrita usa o cliente já autorizado, valida a tarefa e o plano, compara a lista atual e modifica apenas a marcação dos IDs alterados com o ETag dos detalhes. O portal exige confirmação por nova leitura. Em caso de conflito ou resposta incerta, sincronize e confira o resultado antes de tentar de novo. Não há reenvio automático da edição. Durante um minuto, uma leitura divergente não substitui uma gravação confirmada. Depois disso prevalece o estado do Planner.
 

@@ -63,6 +63,7 @@ main a:focus-visible, main button:focus-visible, main summary:focus-visible { ou
 .timeline li::before { content: ""; position: absolute; top: 5px; left: -7px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #8fb2e0; box-shadow: 0 0 0 1px #8fb2e0; }
 .timeline li:last-child { padding-bottom: 0; border-color: transparent; }
 .timeline p { margin: 0; }
+.timeline .timeline-mark { margin-top: 2px; font-size: 13px; color: var(--ink-secondary); overflow-wrap: anywhere; }
 .timeline small { margin-top: 3px; font-size: 12px; color: var(--ink-secondary); }
 
 /* Anexos */

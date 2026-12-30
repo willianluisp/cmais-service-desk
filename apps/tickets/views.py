@@ -120,6 +120,7 @@ def _detail(request, ticket, *, bound=None, response_status=200):
     from apps.planner_integration.client import write_configured
     from apps.tickets.permissions import is_ti
 
+    from .checklist import HISTORY_EVENTS
     from .portal_mode import planner_active
 
     can_view_checklist = is_ti(request.user) or is_portal_admin(request.user)
@@ -131,7 +132,10 @@ def _detail(request, ticket, *, bound=None, response_status=200):
         ticket.planner_checklist_completed = ticket.planner_checklist_total = 0
 
     events = ticket.events.select_related("actor")
-    events = events.filter(is_internal=False)
+    history = Q(is_internal=False)
+    if can_view_checklist:
+        history |= Q(event_type__in=HISTORY_EVENTS)
+    events = events.filter(history)
     if not can_view_checklist:
         public = {
             "TRIAGED": "Triagem concluída. Atendimento iniciado.",

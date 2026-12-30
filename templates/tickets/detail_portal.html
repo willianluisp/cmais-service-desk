@@ -52,7 +52,7 @@
   {% if actions.transfer and not actions.close %}<p class="helptext">Só o responsável muda o estado e fecha. Para assumir, troque o responsável para você.</p>{% endif %}
 </section>
 {% include 'tickets/_planner_checklist.html' %}
-<section class="ticket-section"><h2>Histórico</h2><ol class="timeline">{% for event in events %}<li><p>{{ event.summary }}</p><small><time datetime="{{ event.detected_at|date:'c' }}">{{ event.detected_at|date:"d/m/Y H:i" }}</time>{% if event.actor %} · {{ event.actor.get_full_name|default:event.actor.username }}{% endif %}</small></li>{% endfor %}</ol></section>
+<section class="ticket-section"><h2>Histórico</h2><ol class="timeline">{% for event in events %}<li><p>{{ event.summary }}</p>{% if can_view_planner_checklist and event.is_internal %}{% include 'tickets/_checklist_marks.html' %}{% endif %}<small><time datetime="{{ event.detected_at|date:'c' }}">{{ event.detected_at|date:"d/m/Y H:i" }}</time>{% if event.actor %} · {{ event.actor.get_full_name|default:event.actor.username }}{% endif %}</small></li>{% endfor %}</ol></section>
 {% include 'tickets/_maintenance.html' %}
 </aside></div>
 {% endblock %}

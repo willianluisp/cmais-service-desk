@@ -1,0 +1,1 @@
+{% for title in event.payload.checked %}<p class="timeline-mark"><b>Marcado:</b> {{ title }}</p>{% endfor %}{% for title in event.payload.unchecked %}<p class="timeline-mark"><b>Desmarcado:</b> {{ title }}</p>{% endfor %}

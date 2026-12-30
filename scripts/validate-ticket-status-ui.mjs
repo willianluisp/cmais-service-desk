@@ -122,6 +122,9 @@ try {
     await click('.board-checklist input[type=checkbox]');
     await click('.board-checklist button');
     await until("document.querySelector('progress')?.value === 99");
+    assert.equal(await evaluate("document.querySelector('.timeline-mark').textContent"), 'Marcado: Tarefa de teste');
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await screenshot('history-320');
   } else {
   await navigate('/chamados/' + ticket + '/');
   for (const width of [1440, 390, 320]) {

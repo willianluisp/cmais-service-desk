@@ -8,7 +8,12 @@ from apps.accounts.permissions import is_portal_admin
 from apps.planner_integration.client import PlannerError, configured_client
 from apps.planner_integration.jobs import defer_graph
 from apps.planner_integration.models import PlannerRuntime
-from apps.planner_integration.services import derive_status, planner_projection, validate_snapshot
+from apps.planner_integration.services import (
+    checklist_changes,
+    derive_status,
+    planner_projection,
+    validate_snapshot,
+)
 from apps.planner_integration.ticket_locks import (
     assert_ticket_lock,
     ensure_no_uncertain_writes,
@@ -19,6 +24,8 @@ from .models import Ticket, TicketEvent
 from .permissions import is_ti, visible_tickets
 from .portal_mode import planner_active
 
+# Eventos internos que a TI e a administração veem no histórico. O solicitante nunca os recebe.
+HISTORY_EVENTS = ("CHECKLIST_UPDATED", "CHECKLIST_CONFLICT", "CHECKLIST_PLANNER")
 CONFLICT = "O checklist ou o chamado mudou. Atualize os dados e confira os itens antes de tentar novamente."
 
 
@@ -72,6 +79,7 @@ def update_checklist(*, actor, ticket_id, done, version):
     if not all(ids) or len(ids) != len(ticket.planner_checklist) or not done.issubset(ids):
         raise ValidationError(CONFLICT)
     items = [{**item, "is_checked": item["id"] in done} for item in ticket.planner_checklist]
+    changes, started = checklist_changes(ticket.planner_checklist, items), timezone.now()
     if planner_active():
         try:
             _update_remote(ticket, items)
@@ -95,13 +103,19 @@ def update_checklist(*, actor, ticket_id, done, version):
             current.planner_checklist_total = len(items)
             current.planner_checklist_completed = sum(item["is_checked"] for item in items)
             current.version += 1
+            current.updated_at = timezone.now()
             current.save(update_fields=["planner_checklist", "planner_checklist_total",
                                         "planner_checklist_completed", "version", "updated_at"])
         if remote_write or items != ticket.planner_checklist:
-            TicketEvent.objects.create(
-                ticket=current, actor=actor, event_type="CHECKLIST_CONFLICT" if conflicted else "CHECKLIST_UPDATED",
-                is_internal=True, summary="Checklist alterado no Planner. Confira a sincronização." if conflicted
+            entry = {
+                "actor": actor, "event_type": "CHECKLIST_CONFLICT" if conflicted else "CHECKLIST_UPDATED",
+                "origin": TicketEvent.Origin.PORTAL,
+                "summary": "Checklist alterado no Planner. Confira a sincronização." if conflicted
                 else "Checklist da TI atualizado.",
-            )
+            }
+            # A leitura automática pode ter visto esta mesma edição antes: o registro dela recebe o autor.
+            seen = current.events.filter(event_type="CHECKLIST_PLANNER", detected_at__gte=started, payload=changes)
+            if not (remote_write and seen.update(**entry)):
+                TicketEvent.objects.create(ticket=current, is_internal=True, payload=changes, **entry)
     if conflicted:
         raise ValidationError("O Planner confirmou a edição, mas o chamado mudou. Sincronize e confira a lista atual.")

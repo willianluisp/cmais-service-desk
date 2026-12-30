@@ -367,3 +367,62 @@ def test_client_sends_the_etag_and_asks_for_the_result():
     request = opener.call_args.args[0]
     assert (request.method, request.get_header("If-match"), json.loads(request.data)) == ("PATCH", "v1", {"bucketId": "b"})
     assert request.get_header("Prefer") == "return=representation" and result["@odata.etag"] == "v2"
+
+
+def test_items_marked_in_planner_enter_the_internal_history_without_an_author(client, ticket, people, planner):
+    remote = {"1": {"title": "Rede", "isChecked": False}, "2": {"title": "Cabo", "isChecked": True}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "v1", "checklist": remote}
+    read(ticket, planner)
+    events = ticket.events.filter(event_type="CHECKLIST_PLANNER")
+    assert not events.exists()  # a primeira leitura traz a lista, não uma marcação
+    remote["1"]["isChecked"], remote["2"]["isChecked"] = True, False
+    remote["3"] = {"title": "Item novo", "isChecked": True}
+    read(ticket, planner)
+    read(ticket, planner)
+    event = events.get()
+    assert event.payload == {"checked": ["Rede"], "unchecked": ["Cabo"]}
+    assert event.actor is None and event.is_internal
+    path = reverse("tickets:detail", args=[ticket.pk])
+    client.force_login(people["carla"])
+    page = client.get(path).content.decode()
+    assert "Marcações recebidas do Planner, sem autor identificado." in page and "<b>Marcado:</b> Rede" in page
+    client.force_login(people["ana"])
+    page = client.get(path).content.decode()
+    assert "Marcações recebidas" not in page and "Rede" not in page and "Cabo" not in page
+
+
+def test_conflicting_edit_records_the_items_sent_to_planner(client, ticket, people, planner, monkeypatch, settings):
+    settings.GRAPH_TENANT_ID = settings.GRAPH_CLIENT_ID = "fake"
+    remote = {"1": {"title": "Rede", "isChecked": False}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "v1", "checklist": remote}
+    read(ticket, planner)
+
+    def patch(task_id, *, checklist, etag):
+        remote["1"]["isChecked"] = True
+        Ticket.objects.filter(pk=ticket.pk).update(planner_checklist=[])
+
+    planner.patch_task_checklist = patch
+    monkeypatch.setattr("apps.tickets.checklist.configured_client", lambda: planner)
+    client.force_login(people["bruno"])
+    client.post(reverse("tickets:checklist", args=[ticket.pk]), {"version": ticket.version, "done": "1"})
+    event = ticket.events.get(event_type="CHECKLIST_CONFLICT")
+    assert event.payload == {"checked": ["Rede"], "unchecked": []} and event.actor == people["bruno"]
+
+
+def test_reading_during_the_portal_edit_does_not_hide_the_author(client, ticket, people, planner, monkeypatch, settings):
+    settings.GRAPH_TENANT_ID = settings.GRAPH_CLIENT_ID = "fake"
+    remote = {"1": {"title": "Rede", "isChecked": False}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "v1", "checklist": remote}
+    read(ticket, planner)
+
+    def patch(task_id, *, checklist, etag):
+        remote["1"]["isChecked"] = True
+        sync_ticket(actor=people["ana"], ticket_id=ticket.pk, graph_client=planner)
+
+    planner.patch_task_checklist = patch
+    monkeypatch.setattr("apps.tickets.checklist.configured_client", lambda: planner)
+    client.force_login(people["bruno"])
+    client.post(reverse("tickets:checklist", args=[ticket.pk]), {"version": ticket.version, "done": "1"})
+    event = ticket.events.get(event_type__startswith="CHECKLIST")
+    assert (event.event_type, event.actor, event.origin) == ("CHECKLIST_UPDATED", people["bruno"], "PORTAL")
+    assert event.payload == {"checked": ["Rede"], "unchecked": []} and event.is_internal

@@ -805,3 +805,67 @@ def test_menu_shows_all_tickets_directly_and_management_to_administrators(client
     assert ("Quadro da TI" in links(direct)) == (staff and board_on)
     assert bool(panel) == ("nav-group-toggle" in menu) == administrator
     assert [link for link in links(panel) if link != "Minha conta"] == management
+
+
+def _history(client, user, ticket):
+    client.force_login(user)
+    body = client.get(reverse("tickets:detail", args=[ticket.pk])).content.decode()
+    return body, body[body.index("<h2>Histórico</h2>"):]
+
+
+def _with_checklist(ticket):
+    ticket.planner_checklist = [{"id": "a", "title": "Criar <usuário>", "is_checked": False},
+                                {"id": "b", "title": "Testar rede", "is_checked": True}]
+    ticket.planner_checklist_total, ticket.planner_checklist_completed = 2, 1
+    ticket.save()
+
+
+def test_checklist_history_shows_who_when_and_which_items_only_to_the_team(client, ticket, people):
+    _with_checklist(ticket)
+    NotificationOutbox.objects.all().delete()
+    url = reverse("tickets:checklist", args=[ticket.pk])
+    client.force_login(people["bruno"])
+    before = ticket.updated_at
+    client.post(url, {"version": ticket.version, "done": "a"})
+    ticket.refresh_from_db()
+    assert ticket.updated_at > before
+    client.post(url, {"version": ticket.version, "done": "a"})  # nada mudou: não vira histórico
+    event = ticket.events.get(event_type="CHECKLIST_UPDATED")
+    assert event.payload == {"checked": ["Criar <usuário>"], "unchecked": ["Testar rede"]}
+    assert event.actor == people["bruno"] and event.is_internal
+    assert not NotificationOutbox.objects.exists()
+    # O título fica como era na hora, mesmo que o item mude depois.
+    ticket.planner_checklist[1]["title"] = "Outro nome"
+    ticket.save()
+    for user in (people["carla"], people["diana"], person("adm", "Adm", "ADMIN_PORTAL"),
+                 person("root", "Root", is_superuser=True)):
+        history = _history(client, user, ticket)[1]
+        entry = history[history.index("Checklist da TI atualizado."):].split("</li>")[0]
+        assert "<b>Marcado:</b> Criar &lt;usuário&gt;" in entry and "<b>Desmarcado:</b> Testar rede" in entry
+        assert "Bruno Teste" in entry and "<time datetime=" in entry
+    people["ana"].groups.add(Group.objects.create(name="SUPERVISOR"))
+    body, _ = _history(client, people["ana"], ticket)
+    for private in ("Checklist", "Marcado", "Desmarcado", "Criar ", "Testar rede", "Outro nome", "Bruno"):
+        assert private not in body
+    client.force_login(people["outra"])
+    assert client.get(reverse("tickets:detail", args=[ticket.pk])).status_code == 404
+
+
+def test_checklist_history_without_item_details_and_other_internal_events(client, ticket, people):
+    from apps.tickets.models import TicketEvent
+
+    for kind, summary in (("CHECKLIST_UPDATED", "Registro antigo."), ("CHECKLIST_RECONCILED", "Só auditoria.")):
+        TicketEvent.objects.create(ticket=ticket, actor=people["bruno"], event_type=kind, is_internal=True, summary=summary)
+    _, history = _history(client, people["carla"], ticket)
+    assert "Registro antigo." in history and "timeline-mark" not in history and "Só auditoria." not in history
+
+
+def test_checklist_history_with_the_board_off(client, ticket, people, settings):
+    from apps.tickets.models import TicketEvent
+
+    settings.PORTAL_BOARD_ENABLED = False
+    TicketEvent.objects.create(ticket=ticket, actor=people["bruno"], event_type="CHECKLIST_UPDATED", is_internal=True,
+                               summary="Checklist da TI atualizado.", payload={"checked": ["Item A"], "unchecked": []})
+    assert "<b>Marcado:</b> Item A" in _history(client, person("adm", "Adm", "ADMIN_PORTAL"), ticket)[1]
+    body, _ = _history(client, people["ana"], ticket)
+    assert "Item A" not in body and "Checklist da TI" not in body
