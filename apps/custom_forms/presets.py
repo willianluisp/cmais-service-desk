@@ -1,6 +1,8 @@
 """Versioned C+ draft templates; importing this module never writes to the database."""
 from uuid import UUID, uuid5
 
+from .globals import personnel_kinds
+
 FIELD_NAMESPACE = UUID("904ea00b-a7f7-5679-9731-d18ca0168385")
 
 
@@ -13,7 +15,7 @@ def _field(key, name, kind, label, required=True, options=(), help_text=""):
     }
 
 
-def get_cmais_presets():
+def _original_presets():
     """Return fresh data on each call, with field identity independent of labels/order."""
     def form(key, title, description, icon, fields, *, sensitive=False, restricted=False):
         return {
@@ -103,3 +105,122 @@ def get_cmais_presets():
                     "Informe apenas o necessário para os procedimentos de TI, sem motivos pessoais desnecessários."),
             ], restricted=True),
     ]
+
+
+# Os IDs são estáveis. Só adaptamos perguntas ainda idênticas às originais.
+_REVISIONS = {
+    "support": {
+        "equipment": ("Qual equipamento apresenta o problema?", "Ex.: notebook da recepção ou monitor da sala 2."),
+        "description": ("Descrição do problema", "O que você tentou fazer e o que aconteceu? Se apareceu um erro, copie a mensagem sem senhas."),
+        "started": ("Quando você percebeu o problema?", "Se não souber a data, deixe em branco."),
+    },
+    "access": {
+        "employee": ("Para quem é o acesso?", "Deixe em branco se for para o solicitante.", False),
+        "reason": ("Justificativa do acesso", "Indique a pasta ou função, o nível de acesso e a tarefa que depende dele. Se houver erro, descreva-o."),
+        "date": ("Para quando você precisa que o acesso seja liberado?", "Se não houver prazo, deixe em branco. Para retirar um acesso, informe a data da retirada."),
+    },
+    "printers": {
+        "printer": ("Impressora ou equipamento", "Informe o nome que aparece no computador ou identifique o aparelho pela localização."),
+        "description": ("Descrição", "O que acontece ao imprimir ou digitalizar? Para instalação, indique em qual computador."),
+    },
+    "microsoft365": {
+        "service": ("Em qual serviço você precisa de ajuda?", ""),
+        "description": ("Descrição do problema ou configuração", "Informe se usa o aplicativo ou o navegador e o que acontece. Não envie senhas nem códigos de verificação."),
+    },
+    "equipment": {
+        "employee": ("Quem vai usar o equipamento?", "Preencha apenas se for outra pessoa.", False),
+        "reason": ("Justificativa do pedido", "Para qual atividade precisa do equipamento? Se for uma troca, explique o motivo."),
+        "quantity": ("Quantas unidades são necessárias?", "Informe um número inteiro a partir de 1. A compra depende de aprovação."),
+    },
+    "software": {
+        "program": ("Qual programa e versão?", "Se não souber a versão, informe apenas o nome."),
+        "equipment": ("Em qual computador?", "Ex.: meu notebook ou computador da recepção."),
+        "reason": ("Justificativa ou instruções de configuração", "Se necessário, indique a licença disponível ou a configuração desejada.", False),
+    },
+    "offboarding": {
+        "date": ("Data do desligamento, se diferente do bloqueio", "", False),
+        "block_at": ("Quando a TI deve bloquear os acessos?", "Informe a data e a hora de Brasília."),
+        "systems": ("Quais acessos a TI deve revisar?", "Marque os que conhece. A TI verificará os demais.", False),
+        "notes": ("Orientações adicionais para a TI", "Ex.: quem receberá os arquivos de trabalho. Não informe o motivo do desligamento."),
+    },
+}
+
+
+def get_cmais_presets():
+    presets = _original_presets()
+    for preset in presets:
+        key = preset["provision_key"]
+        fields = {field["id"]: field for field in preset["fields"]}
+        for name, (label, help_text, *required) in _REVISIONS[key].items():
+            field = fields[str(uuid5(FIELD_NAMESPACE, f"cmais:{key}:{name}"))]
+            field.update(label=label, help_text=help_text)
+            if required:
+                field["required"] = required[0]
+    return presets
+
+
+def intake_snapshot(snapshot):
+    """Aplica a revisão somente a novas solicitações, sem editar definições ou históricos."""
+    original = {f["id"]: f for p in _original_presets() for f in p["fields"]}
+    revised = {f["id"]: f for p in get_cmais_presets() for f in p["fields"]}
+    # Mudanças de obrigatoriedade são exclusivas dos novos modelos.
+    fields = [
+        revised[f["id"]] if f == original.get(f["id"]) and revised[f["id"]]["required"] == f["required"] else f
+        for f in snapshot["fields"]
+    ]
+    if "admission" in personnel_kinds(snapshot):
+        hints = {
+            "nome completo": "Informe o nome completo de quem vai iniciar na empresa.",
+            "nome completo do novo colaborador": "Informe o nome de quem vai iniciar na empresa.",
+            "setor do novo colaborador": "Escolha o setor de destino, mesmo que seja diferente do seu.",
+            "data de início": "Informe o primeiro dia de trabalho para a TI preparar os acessos.",
+            "observações": "Indique acessos, equipamentos ou configurações especiais. Não inclua senhas ou documentos pessoais.",
+            "data de admissão": "A TI usará essa data para organizar a preparação dos acessos.",
+            "acessos": "Indique os sistemas e pastas necessários para a função. Não envie senhas.",
+            "equipamentos": "Indique os equipamentos necessários ou os que já estão disponíveis.",
+        }
+        fields = [
+            {**field, "help_text": hints[field["label"].strip().casefold()]}
+            if not field.get("help_text") and field["label"].strip().casefold() in hints else field
+            for field in fields
+        ]
+    return {**snapshot, "fields": fields}
+
+
+def standard_key(snapshot):
+    """Reconhece modelos intactos e as revisões de abertura, sem depender só do título."""
+    for original, revised in zip(_original_presets(), get_cmais_presets(), strict=True):
+        if snapshot.get("title") != original["title"]:
+            continue
+        fields = snapshot["fields"]
+        if len(fields) == len(original["fields"]) and all(
+            field in (old, new) for field, old, new in zip(fields, original["fields"], revised["fields"], strict=True)
+        ):
+            return original["provision_key"]
+    return None
+
+
+def standard_subject(snapshot, cleaned):
+    """Somente opções conhecidas podem compor o título. Nunca inclui nomes ou texto livre."""
+    key = standard_key(snapshot)
+    if key and key != "offboarding":
+        options = [cleaned.get("cf_" + f["id"]) for f in snapshot["fields"] if f["type"] == "select"]
+        if options and all(options) and "Outro" not in options:
+            return " — ".join([snapshot["title"], *options])
+    return snapshot["title"]
+
+
+def contextual_help(form, key):
+    if not key:
+        return
+    hints = {
+        "access": ("reason", "Indique a pasta, o perfil ou a permissão e por que precisa do acesso. Para falhas, informe o erro e quem foi afetado. Para revogações, indique o acesso a retirar."),
+        "equipment": ("reason", "Informe a finalidade e se é um pedido novo, adicional ou uma troca. Em caso de troca, identifique o equipamento atual."),
+        "software": ("program", "Informe o nome e, se souber, a versão. Para instalação, indique na justificativa se já possui autorização ou licença."),
+        "printers": ("description", "Descreva a falha ou, para instalação, indique em qual computador configurar a impressora ou o scanner."),
+        "microsoft365": ("description", "Informe o que ocorre ou o que deseja configurar e se usa aplicativo, navegador ou celular. Não envie senhas ou códigos."),
+        "offboarding": ("block_at", "Informe data e hora de Brasília. Para bloqueio imediato, informe o horário atual. O envio não bloqueia contas automaticamente."),
+    }
+    if key in hints:
+        name, hint = hints[key]
+        form.fields["cf_" + str(uuid5(FIELD_NAMESPACE, f"cmais:{key}:{name}"))].help_text = hint

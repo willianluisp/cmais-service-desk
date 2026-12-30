@@ -60,3 +60,13 @@ button.nav-link { width: 100%; background: none; text-align: left; cursor: point
   #portal-navigation.sidebar nav { gap: 0; }
   #portal-navigation.sidebar .nav-link { padding-inline: 7px; font-size: 12px; }
 }
+/* O menu com Gestão tem um item a mais: estes ajustes evitam que ele encoste no nome da conta. */
+@media (min-width: 1421px) and (max-width: 1560px) {
+  #portal-navigation.sidebar:has(.nav-group) :is(nav > .nav-link > .ui-icon, .nav-group-toggle > .ui-icon:first-child) { display: none; }
+}
+@media (min-width: 1241px) and (max-width: 1350px) {
+  #portal-navigation.sidebar:has(.nav-group) .brand-service { display: none; }
+}
+@media (min-width: 821px) and (max-width: 900px) {
+  #portal-navigation.sidebar:has(.nav-group) .brand-plate { width: 132px; }
+}

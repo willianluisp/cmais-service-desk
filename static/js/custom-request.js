@@ -7,3 +7,29 @@ document.addEventListener("DOMContentLoaded", () => {
     validate();
   });
 });
+
+document.querySelectorAll("[data-departure-type]").forEach((kind) => {
+  const date = kind.closest(".custom-request").querySelector("[data-departure-date]");
+  const group = date?.closest(".request-field");
+  if (!group) return;
+  const update = () => {
+    group.hidden = date.disabled = kind.value === "Desligamento imediato";
+  };
+  update();
+  kind.addEventListener("change", update);
+});
+
+document.querySelectorAll("[data-no-impact]").forEach((kind) => {
+  const impact = kind.closest(".custom-request")?.querySelector('[name="impact"]');
+  const group = impact?.closest(".request-field");
+  if (!group) return;
+  const update = () => {
+    const planned = kind.value === kind.dataset.noImpact;
+    group.hidden = impact.disabled = planned;
+    impact.required = !planned;
+    group.toggleAttribute('data-optional', planned);
+  };
+  update();
+  kind.addEventListener("change", update);
+  window.addEventListener("pageshow", update);
+});

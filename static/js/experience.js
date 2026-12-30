@@ -86,6 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!form.reportValidity()) return;
       answers.replaceChildren();
       fields.querySelectorAll(".form-field, .request-field").forEach((group) => {
+        if (group.hidden) return;
         const controls = [...group.querySelectorAll('input:not([type=hidden]), select, textarea')];
         if (!controls.length) return;
         const label = group.querySelector("legend, label");

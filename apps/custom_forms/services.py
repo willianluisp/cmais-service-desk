@@ -1,5 +1,5 @@
 import copy
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -251,7 +251,9 @@ def submit_request(*, actor, form_id, cleaned):
                 return previous
             if definition.published_version != cleaned["form_version"]:
                 raise ValidationError("O formulário foi atualizado. Recarregue esta página e confira os campos antes de enviar.")
-            published = copy.deepcopy(definition.published_snapshot)
+            from .presets import intake_snapshot, standard_subject
+
+            published = intake_snapshot(copy.deepcopy(definition.published_snapshot))
             published['fields'] = [field for field in published['fields'] if not is_priority_question(field)]
             from apps.sectors.models import Company, Sector
 
@@ -276,7 +278,8 @@ def submit_request(*, actor, form_id, cleaned):
             if portal_board_enabled():
                 described = description_field(published["fields"])
                 description = cleaned.get(f"cf_{described['id']}" if described else "description") or description
-            title = (subject.strip() if isinstance(subject, str) else '') or published['title']
+            title = (subject.strip() if isinstance(subject, str) else '') or (
+                standard_subject(published, cleaned) if portal_board_enabled() else published['title'])
             ticket = create_ticket(actor=actor, title=title[:160], priority=priority,
                 description=description, requester=cleaned.get("on_behalf_of"), impact=cleaned.get("impact", ""),
                 service_location=cleaned.get("service_location"),
@@ -320,6 +323,19 @@ def submit_request(*, actor, form_id, cleaned):
         raise
 
 
+def _display_date(value, kind):
+    """Mostra a data no formato brasileiro. A resposta guardada não muda; valor fora do padrão aparece como está."""
+    try:
+        if kind == "date" or len(value) <= 10:
+            return f"{date.fromisoformat(value):%d/%m/%Y}"
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return value
+    if timezone.is_aware(moment):
+        moment = timezone.localtime(moment)
+    return f"{moment:%d/%m/%Y %H:%M}"
+
+
 def answer_rows(submission, attachments, *, skip=()):
     rows = []
     for field in submission.schema_snapshot["fields"]:
@@ -332,6 +348,8 @@ def answer_rows(submission, attachments, *, skip=()):
             value = attachment.original_name if attachment else "Não informado"
         elif field["type"] == "checkbox":
             value = "Sim" if value else "Não"
+        elif field["type"] in ("date", "datetime"):
+            value = _display_date(value, field["type"])
         elif isinstance(value, list):
             value = ", ".join(value)
         elif isinstance(value, dict) and "name" in value:

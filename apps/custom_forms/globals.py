@@ -32,3 +32,43 @@ def global_kind(field):
     if label in {"em qual setor voce trabalha", "setor do colaborador", "setor", "departamento", "setor do solicitante"}:
         return "sector"
     return None
+
+
+PERSON = (
+    r"(?:colaborador(?:a|es|as)?|(?:funcionari|empregad|estagiari|soci|terceirizad)[oa]s?|"
+    r"(?:(?:jovem|jovens) )?aprendiz(?:es)?|pessoas?(?! juridicas?\b)|prestador(?:a|es|as)?(?: de servicos?)?)"
+)
+PERSON_OBJECT = rf"(?: d[aeo]s?| para)?(?: mais)?(?: uma?| uns| umas)?(?: nov[ao]s?)?(?: ex)? {PERSON}\b"
+# Perguntas "Nome completo do colaborador" e "Horário previsto para bloqueio" do modelo de desligamento.
+OFFBOARDING_IDS = {"829f0d47-3268-50cc-99ac-3725cd33d274", "b0138131-bda4-567d-9872-1ba28e2526ad"}
+
+
+def _plain(text):
+    text = unicodedata.normalize("NFKD", text if isinstance(text, str) else "")
+    return re.sub(r"[^a-z0-9]+", " ", text.encode("ascii", "ignore").decode().casefold()).strip()
+
+
+def personnel_kinds(snapshot):
+    """Preserva o modelo publicado e exige que o objeto da ação seja uma pessoa."""
+    fields = snapshot.get("fields", [])
+    if OFFBOARDING_IDS <= {field.get("id") for field in fields}:
+        return {"departure"}
+    title = _plain(re.sub(r"\([aAoO]\)", "", snapshot.get("title") or ""))
+    labels = {_plain(re.sub(r"\([aAoO]\)", "", field.get("label") or "")) for field in fields}
+    kinds = set()
+    for word, kind in (("admissao", "admission"), ("desligamento", "departure")):
+        if re.search(rf"\b{word}(?: e (?:admissao|desligamento))?{PERSON_OBJECT}", title):
+            kinds.add(kind)
+        elif re.fullmatch(rf"(?:rh )?{word}(?: rh)?", title) and (
+            any(re.fullmatch(rf"nome(?: completo)?{PERSON_OBJECT}", label) for label in labels)
+            or (word == "admissao" and labels & {"nome completo", "data de admissao"})
+        ):
+            kinds.add(kind)
+    # Formulários legados que combinam data de admissão e primeiro acesso.
+    if re.fullmatch(r"admissao \w+", title) and {"data de admissao", "primeiro acesso"} <= labels:
+        kinds.add("admission")
+    return kinds
+
+
+def ambiguous_personnel_title(snapshot):
+    return bool(re.search(r"\b(?:admissao|desligamento)\b", _plain(snapshot.get("title")))) and not personnel_kinds(snapshot)

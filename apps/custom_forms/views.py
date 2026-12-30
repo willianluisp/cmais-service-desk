@@ -170,6 +170,9 @@ def preview(request):
     published = {key: data[key] for key in ("title", "description", "fields", "icon", "default_priority")}
     published["version"] = 1
     published["is_sensitive"] = False
+    from .presets import intake_snapshot
+
+    published = intake_snapshot(published)
     return render(request, "custom_forms/preview.html", {"form": RequestForm(published), "snapshot": published,
         "active_page": "forms"})
 
@@ -204,7 +207,10 @@ def choose(request):
 @never_cache
 def request_form(request, pk):
     definition = get_object_or_404(available_forms(request.user), pk=pk)
-    published = definition.published_snapshot
+    from .globals import ambiguous_personnel_title, personnel_kinds
+    from .presets import intake_snapshot
+
+    published = intake_snapshot(definition.published_snapshot)
     initial = {}
     if request.method == "GET":
         from apps.sectors.intake import intake_selection
@@ -221,4 +227,6 @@ def request_form(request, pk):
         else:
             messages.success(request, f"Chamado {ticket.number} registrado com sucesso.")
             return redirect("tickets:detail", pk=ticket.pk)
-    return render(request, "custom_forms/request.html", {"form": form, "snapshot": published, "active_page": "new_ticket"})
+    return render(request, "custom_forms/request.html", {"form": form, "snapshot": published, "active_page": "new_ticket",
+        "ambiguous_personnel": ambiguous_personnel_title(published),
+        "departure": "departure" in personnel_kinds(published)})

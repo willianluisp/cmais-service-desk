@@ -47,12 +47,23 @@ main a:focus-visible, main button:focus-visible, main summary:focus-visible { ou
 .attendance > .helptext, .detail-grid .notice { font-size: 14px; line-height: 1.55; color: var(--ink-secondary); }
 .board-checklist, .ticket-progress-checklist li { font-size: 14px; }
 
+/* Andamento e checklist da TI */
+.ticket-progress .ticket-progress-percent { font-size: 18px; letter-spacing: 0; }
+.ticket-progress :is(.ticket-progress-message, .helptext) { margin: 10px 0 0; font-size: 14px; color: var(--ink-secondary); }
+.planner-internal-checklist { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.planner-internal-checklist > :is(h2, form, p, .notice) { flex: 1 0 100%; }
+.detail-grid .planner-internal-checklist > h2 { margin-bottom: 0; }
+.planner-internal-checklist .button { margin-top: 0; font-size: 13px; }
+.planner-internal-checklist .board-checklist { margin: 0; padding: 0; }
+.planner-internal-checklist #planner-feedback:not(:empty) { margin-top: 8px; font-size: 13px; color: var(--ink-secondary); }
+
 /* Historico em linha do tempo */
 .timeline { margin: 4px 0 0; }
 .timeline li { position: relative; margin-left: 6px; padding: 0 0 18px 20px; border-left: 2px solid var(--line); font-size: 14px; line-height: 1.5; }
 .timeline li::before { content: ""; position: absolute; top: 5px; left: -7px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #8fb2e0; box-shadow: 0 0 0 1px #8fb2e0; }
 .timeline li:last-child { padding-bottom: 0; border-color: transparent; }
 .timeline p { margin: 0; }
+.timeline .timeline-mark { margin-top: 2px; font-size: 13px; color: var(--ink-secondary); overflow-wrap: anywhere; }
 .timeline small { margin-top: 3px; font-size: 12px; color: var(--ink-secondary); }
 
 /* Anexos */

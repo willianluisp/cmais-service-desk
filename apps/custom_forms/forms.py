@@ -74,6 +74,9 @@ class RequestForm(forms.Form):
     submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput, initial=uuid.uuid4)
     form_version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
+    def clean_impact(self):
+        return self.cleaned_data["impact"] if self.fields["impact"].required else ""
+
     def __init__(self, snapshot, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.snapshot = snapshot
@@ -99,7 +102,9 @@ class RequestForm(forms.Form):
             elif kind == "sector":
                 from apps.sectors.models import Sector
 
-                field = forms.ModelChoiceField(queryset=Sector.objects.filter(is_active=True), empty_label="Selecione seu setor", **kwargs)
+                # Com valor inicial, mesmo vazio, o Django tira a opção em branco e já escolhe o primeiro setor.
+                field = forms.ModelChoiceField(queryset=Sector.objects.filter(is_active=True),
+                    empty_label="Selecione o setor", **{**kwargs, "initial": None})
             elif kind in ("select", "multiple"):
                 choices = [(option, option) for option in item["options"]]
                 field = (forms.ChoiceField(choices=[("", "Selecione uma opção"), *choices], **kwargs) if kind == "select"
@@ -114,4 +119,20 @@ class RequestForm(forms.Form):
         from apps.tickets.portal_intake import add_portal_fields
 
         add_global_fields(self)
-        add_portal_fields(self, actor=actor, schema=snapshot["fields"])
+        add_portal_fields(self, actor=actor, snapshot=snapshot)
+        if snapshot.get("title") == "Desligamento de Colaborador":
+            from .presets import FIELD_NAMESPACE
+
+            def key(name):
+                return "cf_" + str(uuid.uuid5(FIELD_NAMESPACE, "cmais:offboarding:" + name))
+
+            kind = self.fields.get(key("type"))
+            date = self.fields.get(key("date"))
+            if kind and date and not date.required and "Desligamento imediato" in dict(getattr(kind, "choices", [])):
+                kind.widget.attrs["data-departure-type"] = ""
+                date.widget.attrs["data-departure-date"] = ""
+                date.disabled = self.is_bound and self.data.get(key("type")) == "Desligamento imediato"
+                order = list(self.fields)
+                order.remove(key("date"))
+                order.insert(order.index(key("type")) + 1, key("date"))
+                self.order_fields(order)

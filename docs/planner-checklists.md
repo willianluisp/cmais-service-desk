@@ -11,7 +11,7 @@ Para configurar: abra **Formulários → Criar/Editar → Checklist do Planner**
 - `FormDefinition.checklist_enabled` e `checklist_items`: configuração em edição.
 - `FormDefinition.published_checklist`: versão interna publicada, separada de `published_snapshot`, que continua público e sem itens internos.
 - `PlannerTaskProvisioning.checklist_snapshot`: cópia imutável da lista publicada no instante da abertura, na mesma transação do chamado e da submissão. Cada item recebe UUID derivado do UUID do chamado e da posição na cópia.
-- A outbox registra IDs reconhecidos, IDs/ETag da tentativa em andamento e data de conclusão da inclusão automática. O checklist de execução continua pertencendo ao Planner; a projeção `Ticket.planner_checklist` é somente leitura.
+- A outbox registra IDs reconhecidos, IDs/ETag da tentativa em andamento e data de conclusão da inclusão automática. Com integração ativa, o Planner é a origem do checklist de execução. Sem Planner, o portal grava a lista no próprio chamado.
 
 Migrations aditivas: `custom_forms/0005_formdefinition_checklist_enabled_and_more.py` e `planner_integration/0008_plannertaskprovisioning_checklist_acknowledged_ids_and_more.py`. Defaults vazios/desabilitados preservam os registros antigos. Não existe backfill de tarefas nem aplicação retroativa de modelos.
 
@@ -38,13 +38,27 @@ No detalhe de um chamado autorizado, o TI vê a projeção interna e **Personali
 
 Administradores existentes (`ADMIN_PORTAL` ou superusuário) configuram os modelos. A visualização interna exige `TECNICO_TI`, `SUPERVISOR_TI` ou administração, além do acesso prévio ao chamado pela política `visible_tickets`. Pertencer ao TI não concede acesso geral aos chamados. As regras existentes de `TicketAccess` e demais permissões não foram ampliadas.
 
-Solicitantes comuns recebem um objeto de detalhe com checklist e contadores removidos antes da renderização. Os itens não entram no snapshot público, nos cards, nos campos de solicitação ou no JSON de Atualizar status. O histórico de conferência é interno e segue o filtro existente. Não há endpoint público de edição de itens. Permissões Microsoft e login local permanecem inalterados; no Planner, a visibilidade continua seguindo o acesso já concedido pela organização.
+Solicitantes comuns recebem um objeto de detalhe com checklist e contadores removidos antes da renderização. Os itens não entram no snapshot público, nos cards, nos campos de solicitação ou no JSON de Atualizar status. O histórico do checklist é interno: só a TI e a administração o recebem. Não há endpoint público de edição de itens. Permissões Microsoft e login local permanecem inalterados; no Planner, a visibilidade continua seguindo o acesso já concedido pela organização.
+
+## Marcação no portal e andamento
+
+A TI ou a administração com acesso ao chamado envia os IDs marcados e a versão exibida. Chamados fechados não aceitam edição. O servidor valida a versão sob a trava por chamado e confere novamente antes de persistir. Um evento interno registra o autor da alteração, sem enviar aviso.
+
+O histórico do chamado mostra à TI e à administração quem alterou, quando e quais itens foram marcados ou desmarcados. Os títulos ficam gravados em `TicketEvent.payload` (`checked` e `unchecked`), como estavam na hora da alteração. O solicitante não recebe esses eventos. Marcações que chegam do Planner aparecem quando a sincronização as lê, sem autor e com a hora da leitura, porque o Planner não informa esses dados. Eventos anteriores a esta mudança aparecem sem a lista de itens.
+
+Antes do PATCH, o portal registra uma tentativa interna. Em caso de interrupção, HTTP 408, erro de transporte, resposta incompleta ou releitura sem confirmação, permanece apenas a autoria da tentativa. Uma recusa explícita descarta a tentativa. Leituras posteriores não são vinculadas a tentativas por data ou título.
+
+Após confirmação, o portal atualiza a própria tentativa e concilia as marcações observadas durante a gravação pelos identificadores dos itens e pelo sentido da mudança. Outras marcações permanecem sem autor. Se a lista crescer, as marcas confirmadas já ficam no chamado. Por um minuto, a proteção contra leituras desatualizadas desse conflito vale apenas para os itens confirmados da mesma tarefa. A sincronização pode trazer os itens novos e outras marcações.
+
+Com Planner ativo, a escrita usa o cliente já autorizado, valida a tarefa e o plano, compara a lista atual e modifica apenas a marcação dos IDs alterados com o ETag dos detalhes. O portal exige confirmação por nova leitura. Em caso de conflito ou resposta incerta, sincronize e confira o resultado antes de tentar de novo. Não há reenvio automático da edição. Durante um minuto, uma leitura divergente não substitui o checklist de uma gravação confirmada; status, prazo e responsáveis do cartão são aplicados normalmente. Depois disso prevalece o estado do Planner.
+
+O portal arredonda a proporção de itens concluídos ao inteiro mais próximo, com teto de 99% enquanto aberto. Na coluna de fechamento (`FECHADO` ou `RESOLVIDO`), exibe 100% mesmo sem itens. Uma reabertura volta ao cálculo pelo checklist salvo. Sem itens e em aberto, a tela mostra só o status e o histórico, sem estimar progresso pela coluna do Planner.
 
 ## Limitações preservadas
 
 - Chamados sensíveis continuam exclusivos do portal, sem tarefa no Planner. O checklist não é provisionado nesses chamados; o editor mostra um aviso. Isso inclui desligamento quando o formulário usa a política sensível existente. Enviar esses chamados ao Planner exigiria uma mudança separada de política.
 - Tarefas antigas e formulários sem checklist não recebem itens retroativamente.
-- A edição de execução é feita no Planner, sem controles locais concorrentes de progresso. O link abre a página principal do Planner, para evitar depender de rotas internas de tarefas não documentadas.
+- A criação, remoção e ordenação de itens de uma tarefa vinculada continuam no Planner. O portal permite marcar e desmarcar itens existentes.
 - Não houve chamada autenticada real ao Microsoft Graph nesta entrega; os testes usam transporte simulado. Nenhuma credencial, permissão Microsoft ou configuração de produção foi alterada.
 
 ## Validação automatizada

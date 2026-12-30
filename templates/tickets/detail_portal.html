@@ -28,13 +28,14 @@
 {% if planner_coexists %}{% include 'tickets/_observations.html' %}{% endif %}
 <section class="ticket-section" aria-labelledby="attachments-title"><h2 id="attachments-title">Anexos</h2>{% include 'tickets/_attachments.html' %}</section>
 </div><aside>
+{% include 'tickets/_progress.html' %}
 <section class="ticket-section attendance" aria-labelledby="attendance-title"><h2 id="attendance-title">Atendimento</h2>
   {% if ticket.reopen_requested_at %}<div class="notice notice-warning"><strong>Pedido de reabertura</strong> em {{ ticket.reopen_requested_at|date:"d/m/Y H:i" }}{{ ticket.reopen_request|linebreaks }}{% if not actions.reopen %}<p>A TI vai avaliar e responder aqui.</p>{% endif %}</div>{% endif %}
   <dl class="ticket-block-fields">
     <div><dt>Responsável</dt><dd>{{ ticket.responsible_names|join:", "|default:"Ainda sem responsável" }}</dd></div>
     {% if ticket.waiting_for %}<div><dt>Aguardando</dt><dd>{{ ticket.waiting_for }}</dd></div>{% endif %}
-    {% if ticket.next_action %}<div><dt>Próxima ação</dt><dd>{{ ticket.next_action }}</dd></div>{% endif %}
-    {% if ticket.triaged_by %}<div><dt>Triagem</dt><dd>{{ ticket.triaged_by.get_full_name|default:ticket.triaged_by.username }}, {{ ticket.triaged_at|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+    {% if can_view_planner_checklist and ticket.next_action %}<div><dt>Próxima ação</dt><dd>{{ ticket.next_action }}</dd></div>{% endif %}
+    {% if can_view_planner_checklist and ticket.triaged_by %}<div><dt>Triagem</dt><dd>{{ ticket.triaged_by.get_full_name|default:ticket.triaged_by.username }}, {{ ticket.triaged_at|date:"d/m/Y H:i" }}</dd></div>{% endif %}
     {% if ticket.closed_at %}<div><dt>Fechamento</dt><dd>{{ ticket.closed_at|date:"d/m/Y H:i" }}</dd></div>{% endif %}
   </dl>
   {% if ticket.needs_triage and not actions.triage %}<p class="helptext">Recebemos seu chamado. A TI vai analisar o pedido.</p>{% endif %}
@@ -50,8 +51,8 @@
   {% include 'tickets/_action.html' with name='request_reopen' form=actions.request_reopen title='O problema voltou? Peça a reabertura' button='Pedir reabertura' %}
   {% if actions.transfer and not actions.close %}<p class="helptext">Só o responsável muda o estado e fecha. Para assumir, troque o responsável para você.</p>{% endif %}
 </section>
-{% if can_attend_tickets and ticket.planner_checklist %}<section class="ticket-section" aria-labelledby="checklist-title"><h2 id="checklist-title">Checklist da TI</h2><form method="post" action="{% url 'tickets:checklist' ticket.pk %}" class="board-checklist">{% csrf_token %}{% for item in ticket.planner_checklist %}<label><input type="checkbox" name="done" value="{{ forloop.counter0 }}"{% if item.is_checked %} checked{% endif %}{% if ticket.is_closed or planner_coexists %} disabled{% endif %}> {{ item.title }}</label>{% endfor %}{% if planner_coexists %}<p class="helptext">Por enquanto, marque os itens no Planner.</p>{% elif not ticket.is_closed %}<button class="button button-secondary" type="submit">Salvar checklist</button>{% endif %}</form></section>{% endif %}
-<section class="ticket-section"><h2>Histórico</h2><ol class="timeline">{% for event in events %}<li><p>{{ event.summary }}</p><small><time datetime="{{ event.detected_at|date:'c' }}">{{ event.detected_at|date:"d/m/Y H:i" }}</time>{% if event.actor %} · {{ event.actor.get_full_name|default:event.actor.username }}{% endif %}</small></li>{% endfor %}</ol></section>
+{% include 'tickets/_planner_checklist.html' %}
+<section class="ticket-section"><h2>Histórico</h2><ol class="timeline">{% for event in events %}<li><p>{{ event.summary }}</p>{% if can_view_planner_checklist and event.is_internal %}{% include 'tickets/_checklist_marks.html' %}{% endif %}<small><time datetime="{{ event.detected_at|date:'c' }}">{{ event.detected_at|date:"d/m/Y H:i" }}</time>{% if event.actor %} · {{ event.actor.get_full_name|default:event.actor.username }}{% endif %}</small></li>{% endfor %}</ol></section>
 {% include 'tickets/_maintenance.html' %}
 </aside></div>
 {% endblock %}

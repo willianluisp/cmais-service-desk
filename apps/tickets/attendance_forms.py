@@ -33,6 +33,7 @@ def _fields(action, ticket, user):
         return {"next_action": _next_action(ticket.next_action), "priority": priority}
     if action == "wait":
         return {"waiting_for": forms.CharField(label="De quem ou do que se espera?", max_length=255,
+            help_text="O solicitante verá este motivo. Se precisar de uma resposta, explique o que falta.",
             widget=forms.TextInput(attrs={"placeholder": "Exemplo: retorno do fornecedor"}))}
     if action == "resume":
         return {"next_action": _next_action(ticket.next_action)}

@@ -17,12 +17,10 @@ class MultipleFileField(forms.FileField):
         return [super(MultipleFileField, self).clean(item, initial) for item in files]
 
 
-class TicketForm(forms.ModelForm):
-    submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput, initial=uuid.uuid4)
+class TicketForm(forms.Form):
+    """Os campos dinâmicos alimentam create_ticket, sem salvar uma instância parcial."""
 
-    class Meta:
-        model = Ticket
-        fields = []
+    submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput, initial=uuid.uuid4)
 
     def __init__(self, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)

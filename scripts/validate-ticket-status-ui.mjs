@@ -92,6 +92,40 @@ try {
   await call('Fetch.enable', {patterns:[{urlPattern:'*'}]});
   await call('Network.setCookie', {name:process.env.STATUS_UI_COOKIE_NAME, value:process.env.STATUS_UI_SESSION, url:base, httpOnly:true, sameSite:'Lax'});
   await call('Emulation.setDeviceMetricsOverride', {width:1440, height:1100, deviceScaleFactor:1, mobile:false});
+  if (process.env.STATUS_UI_BOARD) {
+    await navigate('/chamados/quadro/');
+    const list = "#cards-ABERTO";
+    assert.equal(await evaluate("document.querySelectorAll('#cards-ABERTO .board-card').length"), 10);
+    await click(list + ' [data-more]');
+    await until("document.querySelectorAll('#cards-ABERTO .board-card').length === 12");
+    assert.equal(await evaluate("document.querySelectorAll('[data-more]').length"), 0);
+    await click('[aria-controls="cards-ABERTO"]');
+    assert.ok(await evaluate("document.querySelector('#cards-ABERTO').hidden && !document.querySelector('#cards-RESOLVIDO').hidden"));
+    await click('[aria-controls="cards-ABERTO"]');
+    assert.equal(await evaluate("document.querySelectorAll('#cards-ABERTO .board-card').length"), 12);
+    await navigate('/chamados/');
+    await click('.advanced-filters summary');
+    assert.ok(await evaluate("document.querySelector('#id_sector').disabled"));
+    const choose = (index) => evaluate(`(() => {
+      const company = document.querySelector('#id_company');
+      company.selectedIndex = ${index};
+      company.dispatchEvent(new Event('change', {bubbles:true}));
+      return [...document.querySelector('#id_sector').options].map(o => o.text);
+    })()`);
+    assert.deepEqual(await choose(1), ["Todos", "Financeiro"]);
+    await evaluate("document.querySelector('#id_sector').selectedIndex = 1");
+    assert.deepEqual(await choose(2), ["Todos", "Comercial"]);
+    assert.equal(await evaluate("document.querySelector('#id_sector').value"), "");
+    await call('Emulation.setDeviceMetricsOverride', {width:320, height:900, deviceScaleFactor:1, mobile:true});
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await navigate('/chamados/' + ticket + '/');
+    await click('.board-checklist input[type=checkbox]');
+    await click('.board-checklist button');
+    await until("document.querySelector('progress')?.value === 99");
+    assert.equal(await evaluate("document.querySelector('.timeline-mark').textContent"), 'Marcado: Tarefa de teste');
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await screenshot('history-320');
+  } else {
   await navigate('/chamados/' + ticket + '/');
   for (const width of [1440, 390, 320]) {
     await call('Emulation.setDeviceMetricsOverride', {width, height:900, deviceScaleFactor:1, mobile:width < 600});
@@ -132,8 +166,8 @@ try {
   const badges = await colorsOf('.ticket-table .ticket-status');
   assert.equal(badges.length, 4);
   for (const [status, dot, ink, label] of badges) assert.deepEqual([dot, ink, label], palette[status], 'List badge ' + status);
-  const counters = await evaluate(`[...document.querySelectorAll('.ticket-stats article')].map(e => [e.dataset.status, getComputedStyle(e).borderLeftColor, e.textContent.trim()])`);
-  assert.deepEqual(counters.map(([status, border]) => border), counters.map(([status]) => palette[status][0]));
+  const counters = await evaluate(`[...document.querySelectorAll('.ticket-stats a')].map(e => [e.dataset.status, getComputedStyle(e).boxShadow, e.textContent.trim()])`);
+  assert.ok(counters.every(([status, shadow]) => shadow.includes(palette[status][0])), 'Counter colors');
   assert.deepEqual(counters.map(([, , text]) => text), ['1Em aberto', '1Em andamento', '1Aguardando', '1Finalizada']);
   await screenshot('list-1440');
   await navigate('/');
@@ -149,8 +183,9 @@ try {
       await screenshot((page === '/' ? 'home-' : 'list-') + width);
     }
   }
+  }
   assert.equal(errors.length, 0, JSON.stringify(errors));
-  console.log('Status UI passed: 1440/390/320px, primary action, refresh icon, nearby status, no overflow, API error feedback, status palette.');
+  console.log(process.env.STATUS_UI_BOARD ? 'Board UI passed.' : 'Status UI passed.');
 } finally {
   socket?.close(); browser.kill();
 }

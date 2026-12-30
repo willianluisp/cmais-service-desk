@@ -17,6 +17,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const update = () => {
     list.replaceChildren();
     groups.forEach((group) => {
+      if (group.hidden) return;
       const controls = [...group.querySelectorAll("input:not([type=hidden]), select, textarea")];
       const values = controls.flatMap(answer);
       if (!values.length) return;

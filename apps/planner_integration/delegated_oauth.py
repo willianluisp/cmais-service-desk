@@ -194,7 +194,8 @@ def microsoft_identity(access_token, *, opener=None):
         if len(raw) > 65536:
             raise ValueError
         data = json.loads(raw)
-    except HTTPError:
+    except HTTPError as exc:
+        exc.close()
         raise PlannerError(
             "OAUTH_IDENTITY_DENIED", "Consulta da identidade Microsoft rejeitada.", status=400
         ) from None
