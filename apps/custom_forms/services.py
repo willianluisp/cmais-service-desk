@@ -253,7 +253,7 @@ def submit_request(*, actor, form_id, cleaned):
                 raise ValidationError("O formulário foi atualizado. Recarregue esta página e confira os campos antes de enviar.")
             from .presets import intake_snapshot, standard_subject
 
-            published = intake_snapshot(copy.deepcopy(definition.published_snapshot))
+            published = intake_snapshot(copy.deepcopy(definition.published_snapshot), provision_key=definition.provision_key)
             published['fields'] = [field for field in published['fields'] if not is_priority_question(field)]
             from apps.sectors.models import Company, Sector
 
@@ -262,6 +262,9 @@ def submit_request(*, actor, form_id, cleaned):
             if company is None:
                 raise ValidationError({"company": "Selecione uma empresa ativa."})
 
+            if any(field["type"] == "sector" and field["required"] and not global_kind(field)
+                   and cleaned.get(f"cf_{field['id']}") is None for field in published["fields"]):
+                raise ValidationError("Selecione o setor pedido no formulário.")
             selected = {cleaned["sector"].pk}
             selected.update(cleaned[f"cf_{field['id']}"].pk for field in published["fields"]
                 if field["type"] == "sector" and not global_kind(field) and cleaned.get(f"cf_{field['id']}") is not None)
@@ -279,7 +282,7 @@ def submit_request(*, actor, form_id, cleaned):
                 described = description_field(published["fields"])
                 description = cleaned.get(f"cf_{described['id']}" if described else "description") or description
             title = (subject.strip() if isinstance(subject, str) else '') or (
-                standard_subject(published, cleaned) if portal_board_enabled() else published['title'])
+                standard_subject(published, cleaned, provision_key=definition.provision_key) if portal_board_enabled() else published['title'])
             ticket = create_ticket(actor=actor, title=title[:160], priority=priority,
                 description=description, requester=cleaned.get("on_behalf_of"), impact=cleaned.get("impact", ""),
                 service_location=cleaned.get("service_location"),

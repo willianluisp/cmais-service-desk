@@ -77,7 +77,7 @@ class RequestForm(forms.Form):
     def clean_impact(self):
         return self.cleaned_data["impact"] if self.fields["impact"].required else ""
 
-    def __init__(self, snapshot, *args, actor=None, **kwargs):
+    def __init__(self, snapshot, *args, actor=None, provision_key=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.snapshot = snapshot
         self.fields["form_version"].initial = snapshot.get("version", 1)
@@ -119,7 +119,7 @@ class RequestForm(forms.Form):
         from apps.tickets.portal_intake import add_portal_fields
 
         add_global_fields(self)
-        add_portal_fields(self, actor=actor, snapshot=snapshot)
+        add_portal_fields(self, actor=actor, snapshot=snapshot, provision_key=provision_key)
         if snapshot.get("title") == "Desligamento de Colaborador":
             from .presets import FIELD_NAMESPACE
 

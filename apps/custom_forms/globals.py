@@ -24,7 +24,7 @@ def subject_fields(fields):
 
 def global_kind(field):
     label = field.get("label", "")
-    if not isinstance(label, str):
+    if not isinstance(label, str) or field.get("type") == "attachment":
         return None
     label = unicodedata.normalize("NFKD", label)
     label = "".join(c for c in label if not unicodedata.combining(c))

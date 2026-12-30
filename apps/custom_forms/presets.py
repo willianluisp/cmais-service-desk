@@ -1,7 +1,8 @@
 """Versioned C+ draft templates; importing this module never writes to the database."""
+import re
 from uuid import UUID, uuid5
 
-from .globals import personnel_kinds
+from .globals import PERSON, _plain, global_kind, is_priority_question, personnel_kinds
 
 FIELD_NAMESPACE = UUID("904ea00b-a7f7-5679-9731-d18ca0168385")
 
@@ -159,8 +160,57 @@ def get_cmais_presets():
     return presets
 
 
-def intake_snapshot(snapshot):
+def field_id(key, name):
+    return str(uuid5(FIELD_NAMESPACE, f"cmais:{key}:{name}"))
+
+
+# Identidade do cadastro e perguntas estruturais. Não inferir pelo texto de uma pergunta.
+_ANCHORS = {
+    "support": ("problem", "attachment"),
+    "access": ("resource", "request"),
+    "printers": ("printer", "problem"),
+    "microsoft365": ("service", "problem"),
+    "equipment": ("equipment", "quantity"),
+    "software": ("program", "request"),
+    "offboarding": ("employee", "block_at", "type"),
+}
+
+
+def published_key(snapshot, provision_key):
+    if provision_key not in _ANCHORS:
+        return None
+    model = next(p for p in _original_presets() if p["provision_key"] == provision_key)
+    if snapshot["title"] != model["title"]:
+        return None
+    # Perguntas com rótulo de setor ou prioridade não viram campo próprio na abertura.
+    types = {f["id"]: f["type"] for f in snapshot["fields"] if not global_kind(f) and not is_priority_question(f)}
+    expected = {f["id"]: f["type"] for f in model["fields"]}
+    if all(types.get(field_id(provision_key, name)) == expected[field_id(provision_key, name)]
+           for name in _ANCHORS[provision_key]):
+        return provision_key
+    return None
+
+
+_SECTOR = r"(?:o )?(?:setor|departamento)"
+_LEAVER = rf"(?:(?:do|da|o|a) )?{PERSON}(?: (?:desligad[oa]|que sera desligad[oa]))?"
+
+
+def _asks_leaver_sector(field):
+    """A pergunta visível pede claramente o setor da pessoa desligada? Na dúvida, não: o setor é acrescentado."""
+    if global_kind(field) or field["type"] not in {"short_text", "select", "sector"}:
+        return False
+    label = _plain(re.sub(r"\([aAoO]\)", "", field["label"]))
+    return any(re.fullmatch(pattern, label) for pattern in (
+        rf"(?:(?:informe|selecione|qual)(?: e)? )?{_SECTOR}(?: e(?: o)? nome(?: completo)?)? {_LEAVER}",
+        rf"nome(?: completo)?(?: e)? {_SECTOR} {_LEAVER}",
+        rf"(?:em|de) (?:qual|que) {_SECTOR}(?: e)? {_LEAVER}(?: (?:trabalha|atua|trabalhava))?",
+    ))
+
+
+def intake_snapshot(snapshot, *, provision_key=None):
     """Aplica a revisão somente a novas solicitações, sem editar definições ou históricos."""
+    from apps.tickets.portal_mode import portal_board_enabled
+
     original = {f["id"]: f for p in _original_presets() for f in p["fields"]}
     revised = {f["id"]: f for p in get_cmais_presets() for f in p["fields"]}
     # Mudanças de obrigatoriedade são exclusivas dos novos modelos.
@@ -168,6 +218,13 @@ def intake_snapshot(snapshot):
         revised[f["id"]] if f == original.get(f["id"]) and revised[f["id"]]["required"] == f["required"] else f
         for f in snapshot["fields"]
     ]
+    if portal_board_enabled() and published_key(snapshot, provision_key) == "offboarding":
+        sector = original[field_id("offboarding", "sector")]
+        # Com um rótulo geral, como "Setor", a pergunta sumiria e receberia o setor do solicitante.
+        fields = [{**f, "label": sector["label"]} if f["id"] == sector["id"] and global_kind(f) else f for f in fields]
+        if len(fields) < 40 and not any(f["id"] == sector["id"] or _asks_leaver_sector(f) for f in fields):
+            position = next(i for i, f in enumerate(fields) if f["id"] == field_id("offboarding", "employee"))
+            fields.insert(position + 1, sector)
     if "admission" in personnel_kinds(snapshot):
         hints = {
             "nome completo": "Informe o nome completo de quem vai iniciar na empresa.",
@@ -200,8 +257,18 @@ def standard_key(snapshot):
     return None
 
 
-def standard_subject(snapshot, cleaned):
+def standard_subject(snapshot, cleaned, *, provision_key=None):
     """Somente opções conhecidas podem compor o título. Nunca inclui nomes ou texto livre."""
+    key = published_key(snapshot, provision_key)
+    if key and key != "offboarding" and not standard_key(snapshot):
+        # Formulário personalizado: só valem as opções que ainda são as do modelo.
+        model = next(p for p in _original_presets() if p["provision_key"] == key)
+        anchors = {field_id(key, name) for name in _ANCHORS[key]}
+        known = [(cleaned.get("cf_" + f["id"]), f["options"]) for f in model["fields"]
+                 if f["type"] == "select" and f["id"] in anchors]
+        if all(value in options and value != "Outro" for value, options in known):
+            return " — ".join([snapshot["title"], *(value for value, _ in known)])
+        return snapshot["title"]
     key = standard_key(snapshot)
     if key and key != "offboarding":
         options = [cleaned.get("cf_" + f["id"]) for f in snapshot["fields"] if f["type"] == "select"]

@@ -30,19 +30,26 @@ class RequesterField(forms.ModelChoiceField):
         return f"{name} ({user.get_username()})" if name else user.get_username()
 
 
-def add_portal_fields(form, *, actor=None, snapshot=None):
+def add_portal_fields(form, *, actor=None, snapshot=None, provision_key=None):
     if not portal_board_enabled():
         return
     from apps.custom_forms.globals import personnel_kinds, subject_fields
-    from apps.custom_forms.presets import contextual_help, standard_key
+    from apps.custom_forms.presets import contextual_help, field_id, published_key, standard_key
 
     fallback = snapshot is None
     snapshot = snapshot or {"title": "", "fields": []}
     schema = snapshot["fields"]
     normalized = unicodedata.normalize("NFKD", snapshot.get("title", "")).encode("ascii", "ignore").decode().casefold()
     personnel = personnel_kinds(snapshot)
-    key = standard_key(snapshot)
-    contextual_help(form, key)
+    intact = standard_key(snapshot)
+    key = intact or published_key(snapshot, provision_key)
+    contextual_help(form, intact)
+    if key == "access":
+        for field in schema:
+            if field["type"] == "attachment" and field["required"]:
+                control = form.fields.get("cf_" + field["id"])
+                if control:
+                    control.help_text = "Anexo obrigatório para enviar este pedido. Oculte dados pessoais e senhas. " + control.help_text
     planned = personnel or normalized in {"solicitacao de equipamentos", "instalacao de programas", "acessos e permissoes"}
     extra = {}
     if actor is not None and can_attend(actor):
@@ -52,7 +59,7 @@ def add_portal_fields(form, *, actor=None, snapshot=None):
             help_text="Só para a TI. A pessoa escolhida será a solicitante, receberá os avisos e acompanhará o chamado.")
     subjects = [f"cf_{field['id']}" for field in subject_fields(schema)]
     subject = next((name for name in subjects if name in form.fields), None)
-    if subject and not planned:
+    if subject and not planned and not key:
         form.fields[subject].required = True
         form.fields[subject].widget.is_required = True
     elif not subject and not key and planned:
@@ -97,7 +104,7 @@ def add_portal_fields(form, *, actor=None, snapshot=None):
         extra["impact"].help_text = "Responda apenas se houver uma falha ou interrupção."
     if key in {"printers", "microsoft365"}:
         # Sem JavaScript a mesma regra é aplicada na validação do POST.
-        choice = "cf_" + schema[1]["id"]
+        choice = "cf_" + field_id(key, "problem")
         planned_option = "Instalação" if key == "printers" else "Configuração"
         form.fields[choice].widget.attrs["data-no-impact"] = planned_option
         if form.is_bound and form.data.get(choice) == planned_option:
@@ -108,7 +115,7 @@ def add_portal_fields(form, *, actor=None, snapshot=None):
     first = {key: form.fields[key] for key in ("company", "sector") if key in form.fields}
     rest = {key: field for key, field in form.fields.items() if key not in first}
     if name in rest:
-        if not planned:
+        if not planned and not key:
             rest[name].required = True
             rest[name].widget.is_required = True
     elif "admission" in personnel and not any(
@@ -118,6 +125,17 @@ def add_portal_fields(form, *, actor=None, snapshot=None):
         rest["description"] = forms.CharField(label="Orientações para a admissão", required=False,
             max_length=10000, widget=forms.Textarea(attrs={"rows": 3}),
             help_text="Inclua apenas o que ainda não informou, como acessos específicos ou equipamento necessário.")
+    elif key in {"access", "software", "support", "printers", "microsoft365"}:
+        prompts = {
+            "support": ("Descrição do problema", "Informe o equipamento, o que aconteceu e o que já tentou."),
+            "access": ("Detalhes do acesso", "Se necessário, indique a pasta, o perfil, a permissão ou a mensagem de erro."),
+            "software": ("Detalhes do pedido", "Informe em qual computador e, se souber, a versão ou a configuração necessária."),
+            "printers": ("Descrição da solicitação", "Descreva a falha ou informe em qual computador instalar o equipamento."),
+            "microsoft365": ("Detalhes do atendimento", "Se necessário, informe se usa aplicativo, navegador ou celular e o que ocorre."),
+        }
+        label, hint = prompts[key]
+        rest["description"] = forms.CharField(label=label, required=key in {"support", "printers"},
+            max_length=10000, widget=forms.Textarea(attrs={"rows": 3}), help_text=hint + " Não envie senhas.")
     elif not personnel:
         rest["description"] = forms.CharField(label="Descrição", max_length=10000, widget=forms.Textarea(attrs={"rows": 4}),
             help_text="Explique o que precisa e, se houver erro, copie a mensagem. Não informe senhas.")

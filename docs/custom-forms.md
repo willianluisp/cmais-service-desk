@@ -117,7 +117,7 @@ Para títulos curtos como “Admissão” ou “Desligamento RH”, o portal pro
 
 ### Campos na abertura com o quadro ativo
 
-As regras específicas dos sete modelos exigem título e perguntas reconhecidos, inclusive IDs, ordem, opções e obrigatoriedade de cada pergunta original ou revisada. Nos modelos reconhecidos o portal gera o assunto pelo nome do formulário e, quando disponíveis, pelas opções de seleção conhecidas. O desligamento usa apenas o nome do formulário. O cartão do Planner continua seguindo as regras de título próprias da integração.
+As orientações revisadas das perguntas exigem o modelo intacto. Os campos gerais abaixo valem também para modelos publicados com personalizações, reconhecidos como descrito no fim desta página. Nos modelos reconhecidos o portal gera o assunto pelo nome do formulário e, quando disponíveis, pelas opções de seleção conhecidas. O desligamento usa apenas o nome do formulário. O cartão do Planner continua seguindo as regras de título próprias da integração.
 
 | Modelo | Local | Impacto |
 |---|---|---|
@@ -134,3 +134,12 @@ A admissão reconhecida mantém o assunto opcional e usa Observações mesmo qua
 O setor inicial identifica o solicitante. Use “Setor do novo colaborador” ou “Setor do colaborador desligado” para a resposta independente. Evite “Setor”, “Departamento” ou “Setor do colaborador”, que identificam o campo geral legado. O setor oficial começa em “Selecione o setor”. Listas personalizadas respeitam o padrão publicado. Para remover uma seleção automática como Fiscal, confira o tipo de campo e limpe o padrão na administração se for uma lista personalizada.
 
 A administração precisa revisar e republicar mudanças de obrigatoriedade, opções, padrões e perguntas personalizadas. Um desligamento imediato ainda exige a data e hora de bloqueio quando o campo publicado é obrigatório. A nova abertura não edita cadastros, respostas anteriores ou o checklist interno.
+
+### Modelos publicados com personalizações
+
+`published_key` reconhece um modelo personalizado pela chave de cadastro (`provision_key`), pelo título original e pelas perguntas estruturais, com o mesmo identificador e tipo. O texto das perguntas não é usado para adivinhar. Sem essa combinação, o formulário segue como personalizado, com os campos gerais.
+
+- Perguntas, ordem, opções, obrigatoriedade e anexos publicados são mantidos. Só mudam os campos gerais: o Assunto sai, e Local, Impacto e Descrição seguem o tipo do pedido.
+- O título do chamado usa apenas opções que ainda são as do modelo. Uma opção criada pela administração, "Outro" ou texto livre deixa só o nome do formulário.
+- Em "Desligamento de Colaborador", se nenhuma pergunta visível pedir claramente o setor da pessoa desligada, a abertura com o quadro ativo acrescenta "Setor do colaborador desligado", obrigatório e sem escolha prévia. Um formulário que já tem 40 perguntas, o limite do construtor, não recebe a pergunta. A pergunta acrescentada não aparece no editor. A resposta é gravada na cópia do esquema do novo chamado. O cadastro publicado e as respostas antigas não mudam.
+- Um anexo obrigatório continua obrigatório, e a tela avisa isso. Para torná-lo opcional, a administração precisa editar e publicar o formulário.

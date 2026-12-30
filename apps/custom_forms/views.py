@@ -172,8 +172,15 @@ def preview(request):
     published["is_sensitive"] = False
     from .presets import intake_snapshot
 
-    published = intake_snapshot(published)
-    return render(request, "custom_forms/preview.html", {"form": RequestForm(published), "snapshot": published,
+    source = request.POST.get("preview_source")
+    if source:
+        try:
+            source = FormDefinition._meta.pk.to_python(source)
+        except ValidationError:
+            return HttpResponseBadRequest()
+    key = get_object_or_404(FormDefinition, pk=source).provision_key if source else None
+    published = intake_snapshot(published, provision_key=key)
+    return render(request, "custom_forms/preview.html", {"form": RequestForm(published, provision_key=key), "snapshot": published,
         "active_page": "forms"})
 
 
@@ -210,7 +217,7 @@ def request_form(request, pk):
     from .globals import ambiguous_personnel_title, personnel_kinds
     from .presets import intake_snapshot
 
-    published = intake_snapshot(definition.published_snapshot)
+    published = intake_snapshot(definition.published_snapshot, provision_key=definition.provision_key)
     initial = {}
     if request.method == "GET":
         from apps.sectors.intake import intake_selection
@@ -218,7 +225,8 @@ def request_form(request, pk):
         initial, response = intake_selection(request)
         if response is not None:
             return response
-    form = RequestForm(published, request.POST if request.method == "POST" else None, request.FILES or None, initial=initial, actor=request.user)
+    form = RequestForm(published, request.POST if request.method == "POST" else None, request.FILES or None, initial=initial, actor=request.user,
+                       provision_key=definition.provision_key)
     if request.method == "POST" and form.is_valid():
         try:
             ticket = submit_request(actor=request.user, form_id=pk, cleaned=form.cleaned_data)
