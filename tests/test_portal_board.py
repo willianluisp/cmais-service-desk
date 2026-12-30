@@ -869,3 +869,69 @@ def test_checklist_history_with_the_board_off(client, ticket, people, settings):
     assert "<b>Marcado:</b> Item A" in _history(client, person("adm", "Adm", "ADMIN_PORTAL"), ticket)[1]
     body, _ = _history(client, people["ana"], ticket)
     assert "Item A" not in body and "Checklist da TI" not in body
+
+
+def _question(label, kind="short_text", key="1"):
+    return {"id": f"5d0c1b52-0000-4000-8000-{key:0>12}", "type": kind, "label": label, "required": True,
+            "placeholder": "", "options": [], "default": "", "help_text": ""}
+
+
+@pytest.mark.parametrize("title,labels,kinds", [
+    ("Desligamento de ramal", ["Ramal"], set()),
+    ("Desligamento de ramal", ["Colaborador que usa o ramal"], set()),
+    ("Desligamento do ramal do colaborador", ["Ramal"], set()),
+    ("Desligamento programado do servidor", ["Servidor", "Data do desligamento"], set()),
+    ("Admissão de novo fornecedor", ["Nome do fornecedor"], set()),
+    ("Desligamento", ["Equipamento"], set()),
+    ("Suporte", ["Colaborador"], set()),
+    ("Admissão de colaborador", ["Acessos"], {"admission"}),
+    ("ADMISSÃO DE NOVOS COLABORADORES - Matriz", [], {"admission"}),
+    ("Admissão", ["Nome completo"], {"admission"}),
+    ("Admissão RH", ["Data de admissão"], {"admission"}),
+    ("Desligamento de funcionário", [], {"departure"}),
+    ("Admissão e desligamento de colaboradores", [], {"admission", "departure"}),
+])
+def test_personnel_forms_are_not_recognized_by_a_single_word(title, labels, kinds):
+    from apps.custom_forms.globals import personnel_kinds
+
+    assert personnel_kinds({"title": title, "fields": [_question(label) for label in labels]}) == kinds
+
+
+def test_offboarding_preset_is_recognized_even_when_renamed():
+    from apps.custom_forms.globals import personnel_kinds
+
+    fields = next(p for p in get_cmais_presets() if p["provision_key"] == "offboarding")["fields"]
+    assert personnel_kinds({"title": "Saída da equipe", "fields": fields}) == {"departure"}
+
+
+def test_extension_shutdown_form_keeps_the_common_questions(client, people, board, intake_data):
+    snapshot = {"title": "Desligamento de ramal", "description": "", "version": 1, "fields": [_question("Ramal")]}
+    definition = FormDefinition.objects.create(title=snapshot["title"], status="PUBLISHED", published_version=1,
+                                               fields=snapshot["fields"], published_snapshot=snapshot)
+    client.force_login(people["ana"])
+    response = client.get(reverse("custom_forms:request", args=[definition.pk]),
+                          {key: intake_data[key] for key in ("company", "sector")})
+    form = response.context["form"]
+    assert all(form.fields[name].required for name in ("subject", "service_location", "impact", "description"))
+    assert form.fields["service_location"].label == "Local"
+    assert "Nenhuma conta será bloqueada" not in response.content.decode()
+
+
+def test_access_deadline_asks_for_the_release_date():
+    from apps.custom_forms.presets import _original_presets, intake_snapshot
+
+    for preset in (get_cmais_presets()[1], intake_snapshot(_original_presets()[1])):
+        assert preset["fields"][-1]["label"] == "Para quando você precisa que o acesso seja liberado?"
+
+
+def test_requester_does_not_see_internal_service_details(client, ticket, people):
+    triaged(ticket, people)
+    attendance.transfer(actor=people["bruno"], ticket_id=ticket.pk, assignee=people["carla"], reason="Motivo reservado",
+                        next_action="Passo inicial")
+    attendance.plan(actor=people["carla"], ticket_id=ticket.pk, next_action="Passo reservado", priority="CRITICA")
+    private = ("Próxima ação", "Triagem feita", "<dt>Triagem</dt>", "Motivo reservado", "Passo reservado", "Prioridade: ")
+    body = client_get(client, people["ana"], "tickets:detail", ticket.pk)
+    assert not [text for text in private if text in body]
+    for user in (people["diana"], person("adm", "Adm", "ADMIN_PORTAL")):
+        body = client_get(client, user, "tickets:detail", ticket.pk)
+        assert "Próxima ação" in body and "Motivo reservado" in body and "Passo reservado" in body

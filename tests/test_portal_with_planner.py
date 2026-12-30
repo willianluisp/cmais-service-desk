@@ -330,8 +330,7 @@ def test_checklist_is_marked_in_planner(client, ticket, people, planner, monkeyp
     remote["1"]["title"] = "Mudou no Planner"
     client.post(path, {"version": ticket.version})
     assert planner.patch_task_checklist.call_count == 2
-    with pytest.raises(PlannerError, match="Alteração recente"):
-        read(ticket, planner)
+    read(ticket, planner)  # leitura divergente logo após a gravação: o checklist do portal é mantido
     ticket.refresh_from_db()
     assert ticket.planner_checklist_completed == 2
 
@@ -426,3 +425,102 @@ def test_reading_during_the_portal_edit_does_not_hide_the_author(client, ticket,
     event = ticket.events.get(event_type__startswith="CHECKLIST")
     assert (event.event_type, event.actor, event.origin) == ("CHECKLIST_UPDATED", people["bruno"], "PORTAL")
     assert event.payload == {"checked": ["Rede"], "unchecked": []} and event.is_internal
+
+
+@pytest.fixture
+def remote(ticket, planner, monkeypatch, settings):
+    settings.GRAPH_TENANT_ID = settings.GRAPH_CLIENT_ID = "fake"
+    items = {"1": {"title": "Rede", "isChecked": False}, "2": {"title": "Cabo", "isChecked": True}}
+    planner.get_task_details = lambda task_id: {"@odata.etag": "v1", "checklist": json.loads(json.dumps(items))}
+    planner.patch_task_checklist = lambda task_id, *, checklist, etag: [
+        items[key].update(isChecked=value["isChecked"]) for key, value in checklist.items()]
+    monkeypatch.setattr("apps.tickets.checklist.configured_client", lambda: planner)
+    read(ticket, planner)
+    return items
+
+
+def mark(client, user, ticket, *done):
+    client.force_login(user)
+    return client.post(reverse("tickets:checklist", args=[ticket.pk]), {"version": ticket.version, "done": done},
+                       follow=True).content.decode()
+
+
+def checklist_events(ticket):
+    return list(ticket.events.filter(event_type__startswith="CHECKLIST").order_by("pk"))
+
+
+@pytest.mark.parametrize("failure", ["timeout", "confirmation", "stale_replica"])
+def test_unconfirmed_edit_is_an_attempt_and_never_names_the_author(client, ticket, people, planner, remote, failure):
+    apply, details = planner.patch_task_checklist, planner.get_task_details
+    before = details("cartao")
+
+    def patch(task_id, *, checklist, etag):
+        apply(task_id, checklist=checklist, etag=etag)
+        if failure == "timeout":
+            raise PlannerError("GRAPH_UNAVAILABLE", "erro")
+        planner.get_task_details = (MagicMock(side_effect=PlannerError("GRAPH_UNAVAILABLE", "erro"))
+                                    if failure == "confirmation" else lambda task_id: before)
+
+    planner.patch_task_checklist = patch
+    assert "Checklist salvo" not in mark(client, people["bruno"], ticket, "1")
+    attempt, = checklist_events(ticket)
+    assert (attempt.event_type, attempt.actor, attempt.is_internal) == ("CHECKLIST_UNCONFIRMED", people["bruno"], True)
+    ticket.refresh_from_db()
+    assert ticket.planner_checklist_completed == 1  # o portal não mostra como salvo
+    planner.get_task_details = details
+    read(ticket, planner)
+    _, received = checklist_events(ticket)
+    assert received.event_type == "CHECKLIST_PLANNER" and received.actor is None
+    assert "sem autor identificado" in received.summary and "Podem ser da alteração registrada antes" in received.summary
+    path = reverse("tickets:detail", args=[ticket.pk])
+    client.force_login(people["carla"])
+    page = client.get(path).content.decode()
+    assert "<b>Tentou marcar:</b> Rede" in page and "<b>Tentou desmarcar:</b> Cabo" in page
+    client.force_login(people["ana"])
+    page = client.get(path).content.decode()
+    assert "Tentativa" not in page and "Tentou" not in page and "Rede" not in page
+
+
+@pytest.mark.parametrize("code,status", [("CONFLICT", 412), ("THROTTLED", 429), ("FORBIDDEN", 403), ("AUTH_REQUIRED", 503)])
+def test_refused_edit_leaves_no_history(client, ticket, people, planner, remote, code, status):
+    planner.patch_task_checklist = MagicMock(side_effect=PlannerError(code, "erro", status=status))
+    assert "Não foi possível confirmar" in mark(client, people["bruno"], ticket, "1", "2")
+    assert checklist_events(ticket) == []
+
+
+def test_edit_applied_while_the_list_grows_keeps_the_author(client, ticket, people, planner, remote):
+    apply = planner.patch_task_checklist
+
+    def patch(task_id, **kwargs):
+        apply(task_id, **kwargs)
+        remote["3"] = {"title": "Item novo", "isChecked": False}
+
+    planner.patch_task_checklist = patch
+    assert "Checklist salvo" not in mark(client, people["bruno"], ticket, "1", "2")
+    event, = checklist_events(ticket)
+    assert (event.event_type, event.actor) == ("CHECKLIST_CONFLICT", people["bruno"])
+    assert event.payload == {"checked": ["Rede"], "unchecked": []}
+
+
+def test_later_planner_marks_are_not_linked_to_another_attempt(client, ticket, people, planner, remote):
+    planner.patch_task_checklist = MagicMock(side_effect=PlannerError("GRAPH_UNAVAILABLE", "erro"))
+    mark(client, people["bruno"], ticket, "1", "2")
+    remote["2"]["isChecked"] = False
+    read(ticket, planner)
+    assert checklist_events(ticket)[-1].summary == "Marcações recebidas do Planner, sem autor identificado."
+
+
+def test_recent_checklist_edit_does_not_hold_the_rest_of_the_card(client, ticket, people, planner, remote):
+    assert "Checklist salvo" in mark(client, people["bruno"], ticket, "1", "2")
+    remote["1"]["isChecked"] = False
+    planner.move(percentComplete=100, bucketId="finalizada")
+    ticket.refresh_from_db()
+    result = sync_ticket(actor=people["ana"], ticket_id=ticket.pk, graph_client=planner)
+    ticket.refresh_from_db()
+    assert result["pending"] and ticket.is_closed and ticket.sync_state == Ticket.SyncState.SYNCED
+    assert ticket.planner_checklist_completed == 2 and len(checklist_events(ticket)) == 1
+    ticket.events.filter(event_type="CHECKLIST_UPDATED").update(detected_at=timezone.now() - timedelta(minutes=2))
+    result = sync_ticket(actor=people["ana"], ticket_id=ticket.pk, graph_client=planner)
+    ticket.refresh_from_db()
+    assert not result["pending"] and ticket.planner_checklist_completed == 1
+    assert checklist_events(ticket)[-1].payload == {"checked": [], "unchecked": ["Rede"]}

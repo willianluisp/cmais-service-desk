@@ -116,7 +116,7 @@ class RequestForm(forms.Form):
         from apps.tickets.portal_intake import add_portal_fields
 
         add_global_fields(self)
-        add_portal_fields(self, actor=actor, schema=snapshot["fields"], title=snapshot.get("title", ""))
+        add_portal_fields(self, actor=actor, snapshot=snapshot)
         if snapshot.get("title") == "Desligamento de Colaborador":
             from .presets import FIELD_NAMESPACE
 

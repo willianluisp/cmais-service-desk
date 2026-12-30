@@ -101,3 +101,11 @@ Validação inicial do construtor: **403 testes aprovados**, sem skips, em Postg
 descartável, incluindo navegador Edge e bloqueios concorrentes. Ruff, Django check,
 makemigrations --check e verificação de sintaxe JavaScript aprovados. O container
 descartável foi encerrado ao fim; bancos, volumes e aplicações existentes permaneceram intactos.
+
+## Textos revisados e formulários de pessoal
+
+`intake_snapshot` mostra os textos revisados nas perguntas publicadas que ainda são idênticas às do modelo original e têm a mesma obrigatoriedade. A definição no banco não muda. Perguntas personalizadas ficam como estão.
+
+Limitação conhecida: se a administração quiser manter exatamente o texto original de uma pergunta, o portal mostra o texto revisado mesmo assim. Não há perda de dados: a definição e as respostas são preservadas, e cada solicitação guarda o texto que a pessoa viu. Para contornar, basta qualquer diferença na pergunta, como um texto de ajuda. A escolha explícita fica para uma etapa posterior.
+
+Admissão e desligamento de pessoas são reconhecidos por `personnel_kinds`: o título precisa citar a pessoa ("Admissão de colaborador") ou, se não disser do que se trata ("Admissão"), as perguntas precisam indicar isso. "Desligamento de ramal" segue o fluxo comum, com descrição e impacto.

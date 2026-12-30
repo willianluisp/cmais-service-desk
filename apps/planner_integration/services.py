@@ -524,11 +524,14 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             ):
                 raise PlannerError("INVALID_PAYLOAD", "Checklist incompleto. Dados preservados.")
         projection = planner_projection(data, details, graph_client=graph_client)
-        # Uma réplica do Graph pode ainda devolver a versão anterior ao PATCH.
-        if original.planner_checklist != projection["planner_checklist"] and original.events.filter(
+        # Uma réplica do Graph pode ainda devolver a versão anterior ao PATCH: por um minuto,
+        # só o checklist do portal é mantido. O restante do cartão é aplicado normalmente.
+        pending = original.planner_checklist != projection["planner_checklist"] and original.events.filter(
             event_type="CHECKLIST_UPDATED", detected_at__gte=timezone.now() - SETTLE
-        ).exists():
-            raise PlannerError("STALE_RESPONSE", "Alteração recente no checklist. Aguarde um minuto.", status=409)
+        ).exists()
+        if pending:
+            for key in ("planner_checklist", "planner_checklist_total", "planner_checklist_completed"):
+                projection[key] = getattr(original, key)
     except PlannerError as exc:
         Ticket.objects.filter(pk=original.pk, version=original.version).update(
             sync_state=Ticket.SyncState.ERROR,
@@ -650,12 +653,20 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             enqueue_event(event)
             events.append({"id": event.pk, "summary": summary, "detected_at": now.isoformat()})
             if marks["checked"] or marks["unchecked"]:
+                from apps.tickets.checklist import HISTORY_EVENTS
+
                 # O Planner não informa quem marcou nem a hora exata: fica a hora da leitura.
+                # Uma edição do portal sem confirmação pode ser a origem, mas não há como provar.
+                last = current.events.filter(event_type__in=HISTORY_EVENTS).order_by("-detected_at", "-pk").first()
+                maybe = last and last.event_type in ("CHECKLIST_UNCONFIRMED", "CHECKLIST_CONFLICT") and any(
+                    set(marks[key]) & set(last.payload.get(key, [])) for key in marks)
+                note = " Podem ser da alteração registrada antes no portal." if maybe else ""
                 TicketEvent.objects.get_or_create(
                     idempotency_key="planner-checklist:" + digest,
                     defaults={"ticket": current, "event_type": "CHECKLIST_PLANNER",
                               "origin": TicketEvent.Origin.PLANNER_SYNC, "actor": None, "is_internal": True,
-                              "payload": marks, "summary": "Marcações recebidas do Planner, sem autor identificado.", "detected_at": now},
+                              "payload": marks, "detected_at": now,
+                              "summary": "Marcações recebidas do Planner, sem autor identificado." + note},
                 )
         current.save(update_fields=fields)
-        return _result(current, changed, events)
+        return {**_result(current, changed, events), "pending": pending}

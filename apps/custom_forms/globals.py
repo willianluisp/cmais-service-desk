@@ -32,3 +32,34 @@ def global_kind(field):
     if label in {"em qual setor voce trabalha", "setor do colaborador", "setor", "departamento", "setor do solicitante"}:
         return "sector"
     return None
+
+
+PERSON = r"(?:colaborador|funcionari|empregad|estagiari|aprendiz|pessoa)\w*"
+# Perguntas "Nome completo do colaborador" e "Horário previsto para bloqueio" do modelo de desligamento.
+OFFBOARDING_IDS = {"829f0d47-3268-50cc-99ac-3725cd33d274", "b0138131-bda4-567d-9872-1ba28e2526ad"}
+
+
+def _plain(text):
+    text = unicodedata.normalize("NFKD", text if isinstance(text, str) else "")
+    return re.sub(r"[^a-z0-9]+", " ", text.encode("ascii", "ignore").decode().casefold()).strip()
+
+
+def personnel_kinds(snapshot):
+    """Admissão ou desligamento de pessoas: {"admission"}, {"departure"}, os dois ou nenhum.
+
+    A palavra no título não basta: "Desligamento de ramal" não é de pessoal. O título precisa citar a pessoa.
+    Se ele não disser do que se trata ("Admissão", "Admissão RH"), valem as perguntas do formulário.
+    """
+    title = _plain(snapshot.get("title", ""))
+    fields = snapshot.get("fields", [])
+    labels = [_plain(field.get("label", "")) for field in fields]
+    about_person = any(re.search(rf"\b{PERSON}|\bcargo\b|^nome completo$|^data d[ea] admissao$", label) for label in labels)
+    kinds = set()
+    for word, kind in (("admissao", "admission"), ("desligamento", "departure")):
+        if re.search(rf"\b{word}(?: e (?:admissao|desligamento))?(?: d[aeo]s?| para)?(?: nov[ao]s?)? {PERSON}", title):
+            kinds.add(kind)
+        elif re.search(rf"\b{word}\b(?! (?:d[aeo]s?|para)\b)", title) and about_person:
+            kinds.add(kind)
+    if OFFBOARDING_IDS <= {field.get("id") for field in fields}:
+        kinds.add("departure")
+    return kinds

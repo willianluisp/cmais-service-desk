@@ -83,7 +83,8 @@ def synchronize(request, ticket_id):
         if request.headers.get("HX-Request") == "true":
             response = render(request, "tickets/_planner_feedback.html", result)
             if result.get("changed"):
-                messages.success(request, "Chamado atualizado com os dados atuais do Planner.")
+                messages.success(request, "Chamado atualizado com os dados atuais do Planner."
+                                 + (" Uma alteração de menos de um minuto ainda será conferida." if result["pending"] else ""))
                 response["HX-Refresh"] = "true"
             return response
         return JsonResponse(result)

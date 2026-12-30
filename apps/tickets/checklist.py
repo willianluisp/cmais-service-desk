@@ -25,8 +25,12 @@ from .permissions import is_ti, visible_tickets
 from .portal_mode import planner_active
 
 # Eventos internos que a TI e a administração veem no histórico. O solicitante nunca os recebe.
-HISTORY_EVENTS = ("CHECKLIST_UPDATED", "CHECKLIST_CONFLICT", "CHECKLIST_PLANNER")
+HISTORY_EVENTS = ("CHECKLIST_UPDATED", "CHECKLIST_CONFLICT", "CHECKLIST_UNCONFIRMED", "CHECKLIST_PLANNER")
 CONFLICT = "O checklist ou o chamado mudou. Atualize os dados e confira os itens antes de tentar novamente."
+
+
+class UnconfirmedWrite(Exception):
+    """A edição saiu do portal, mas não há prova de que o Planner a aplicou."""
 
 
 def _remote_items(details):
@@ -61,10 +65,22 @@ def _update_remote(ticket, items):
     }
     if patch:
         assert_ticket_lock(ticket.pk)
-        graph.patch_task_checklist(task_id, checklist=patch, etag=etag)
-        confirmed = _remote_items(graph.get_task_details(task_id))
+        try:
+            graph.patch_task_checklist(task_id, checklist=patch, etag=etag)
+        except PlannerError as exc:
+            if exc.code == "AUTH_REQUIRED" or 400 <= exc.status < 500:
+                raise  # recusada: nada mudou no Planner
+            raise UnconfirmedWrite from exc
+        try:
+            confirmed = _remote_items(graph.get_task_details(task_id))
+        except (PlannerError, ValidationError) as exc:
+            raise UnconfirmedWrite from exc
         if confirmed != items:
-            raise ValidationError("Gravação não confirmada. Confira o Planner e sincronize o chamado.")
+            now = {item["id"]: item["is_checked"] for item in confirmed}
+            if any(now.get(key) != value["isChecked"] for key, value in patch.items()):
+                raise UnconfirmedWrite
+            return True  # a edição foi aplicada, mas o resto da lista mudou no Planner
+    return False
 
 
 @serialized_ticket
@@ -80,9 +96,19 @@ def update_checklist(*, actor, ticket_id, done, version):
         raise ValidationError(CONFLICT)
     items = [{**item, "is_checked": item["id"] in done} for item in ticket.planner_checklist]
     changes, started = checklist_changes(ticket.planner_checklist, items), timezone.now()
+    list_changed = False
     if planner_active():
         try:
-            _update_remote(ticket, items)
+            list_changed = _update_remote(ticket, items)
+        except UnconfirmedWrite as exc:
+            # Registra quem tentou, sem afirmar que foi essa pessoa quem alterou o Planner.
+            TicketEvent.objects.create(
+                ticket=ticket, actor=actor, event_type="CHECKLIST_UNCONFIRMED", is_internal=True, payload=changes,
+                summary="Tentativa de alterar o checklist sem confirmação do Planner.")
+            if isinstance(exc.__cause__, PlannerError):
+                defer_graph(exc.__cause__)
+                raise exc.__cause__ from None
+            raise ValidationError("Gravação não confirmada. Confira o Planner e sincronize o chamado.") from None
         except PlannerError as exc:
             defer_graph(exc)
             raise
@@ -90,7 +116,8 @@ def update_checklist(*, actor, ticket_id, done, version):
     with transaction.atomic():
         current = get_object_or_404(visible.select_for_update(), pk=ticket_id)
         conflicted = (
-            current.planner_task_id != ticket.planner_task_id
+            list_changed
+            or current.planner_task_id != ticket.planner_task_id
             or current.planner_checklist not in (ticket.planner_checklist, items)
             or (not remote_write and (current.version != ticket.version or current.is_closed))
         )

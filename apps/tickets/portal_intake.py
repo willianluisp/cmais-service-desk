@@ -30,15 +30,15 @@ class RequesterField(forms.ModelChoiceField):
         return f"{name} ({user.get_username()})" if name else user.get_username()
 
 
-def add_portal_fields(form, *, actor=None, schema=(), title=""):
+def add_portal_fields(form, *, actor=None, snapshot=None):
     if not portal_board_enabled():
         return
-    from apps.custom_forms.globals import subject_fields
+    from apps.custom_forms.globals import personnel_kinds, subject_fields
 
-    normalized = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().casefold()
-    admission = bool(re.search(r"\badmissao\b", normalized))
-    departure = bool(re.search(r"\bdesligamento\b", normalized))
-    personnel = admission or departure
+    snapshot = snapshot or {"title": "", "fields": []}
+    schema = snapshot["fields"]
+    normalized = unicodedata.normalize("NFKD", snapshot.get("title", "")).encode("ascii", "ignore").decode().casefold()
+    personnel = personnel_kinds(snapshot)
     planned = personnel or normalized in {"solicitacao de equipamentos", "instalacao de programas", "acessos e permissoes"}
     extra = {}
     if actor is not None and can_attend(actor):
@@ -80,7 +80,7 @@ def add_portal_fields(form, *, actor=None, schema=(), title=""):
         if not planned:
             rest[name].required = True
             rest[name].widget.is_required = True
-    elif admission and not any(field.get("type") == "long_text" for field in schema):
+    elif "admission" in personnel and not any(field.get("type") == "long_text" for field in schema):
         rest["description"] = forms.CharField(label="Orientações para a admissão", required=False,
             max_length=10000, widget=forms.Textarea(attrs={"rows": 3}),
             help_text="Inclua apenas o que ainda não informou, como acessos específicos ou equipamento necessário.")

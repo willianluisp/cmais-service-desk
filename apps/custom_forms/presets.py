@@ -1,6 +1,8 @@
 """Versioned C+ draft templates; importing this module never writes to the database."""
 from uuid import UUID, uuid5
 
+from .globals import personnel_kinds
+
 FIELD_NAMESPACE = UUID("904ea00b-a7f7-5679-9731-d18ca0168385")
 
 
@@ -115,7 +117,7 @@ _REVISIONS = {
     "access": {
         "employee": ("Para quem é o acesso?", "Deixe em branco se for para o solicitante.", False),
         "reason": ("Justificativa do acesso", "Indique a pasta ou função, o nível de acesso e a tarefa que depende dele. Se houver erro, descreva-o."),
-        "date": ("Até quando precisa do acesso?", "Informe o prazo para atendimento, se houver."),
+        "date": ("Para quando você precisa que o acesso seja liberado?", "Se não houver prazo, deixe em branco. Para retirar um acesso, informe a data da retirada."),
     },
     "printers": {
         "printer": ("Impressora ou equipamento", "Informe o nome que aparece no computador ou identifique o aparelho pela localização."),
@@ -166,7 +168,7 @@ def intake_snapshot(snapshot):
         revised[f["id"]] if f == original.get(f["id"]) and revised[f["id"]]["required"] == f["required"] else f
         for f in snapshot["fields"]
     ]
-    if "admissão" in snapshot.get("title", "").casefold() or "admissao" in snapshot.get("title", "").casefold():
+    if "admission" in personnel_kinds(snapshot):
         hints = {
             "nome completo": "Informe o nome completo de quem vai iniciar na empresa.",
             "data de admissão": "A TI usará essa data para organizar a preparação dos acessos.",
