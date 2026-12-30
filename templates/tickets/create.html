@@ -4,7 +4,7 @@
 {% block page_style %}<link rel="stylesheet" href="{% static 'css/wizard.css' %}">{% endblock %}
 {% block content %}
 
-<header class="page-heading"><p class="eyebrow">CENTRAL DE SUPORTE</p><h1>Novo chamado</h1><p>Descreva o que aconteceu para a TI ajudar você.</p></header>
+<header class="page-heading"><p class="eyebrow">CENTRAL DE SUPORTE</p><h1>Novo chamado</h1><p>Informe o que precisa ou descreva o problema para a TI.</p></header>
 <div class="wizard-layout wizard-form-layout"><section class="ticket-section ticket-intake wizard-main" aria-labelledby="request-information">
   {% if not form.sector.field.queryset.exists %}<div class="notice notice-error" role="status">Nenhum setor ativo está disponível. Solicite ao administrador o cadastro da lista oficial antes de abrir o chamado.</div>{% endif %}
   {% include 'includes/intake_progress.html' with step=4 %}<h2 id="request-information">Como podemos ajudar?</h2><p>Seus anexos só serão enviados ao confirmar o formulário.</p>

@@ -74,6 +74,9 @@ class RequestForm(forms.Form):
     submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput, initial=uuid.uuid4)
     form_version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
+    def clean_impact(self):
+        return self.cleaned_data["impact"] if self.fields["impact"].required else ""
+
     def __init__(self, snapshot, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.snapshot = snapshot

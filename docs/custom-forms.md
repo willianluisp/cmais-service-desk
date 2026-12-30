@@ -26,7 +26,7 @@ Arraste a alça ou use as setas para reordenar; **Remover** altera somente o ras
 O editor avisa sobre alterações não salvas ao sair da página.
 
 **Visualizar prévia** abre o rascunho atual em outra aba, sem salvá-lo e sem criar
-chamados. A prévia usa o mesmo gerador Django Forms do formulário publicado. Ela mostra os textos do rascunho. Ao abrir um pedido, o solicitante pode ver os textos revisados dos modelos originais.
+chamados. A prévia usa o mesmo gerador Django Forms do formulário publicado. Ela aplica a mesma revisão de textos e os mesmos campos condicionais da abertura. A prévia usa o rascunho e a abertura usa a versão publicada.
 **Salvar rascunho** preserva a publicação existente. **Publicar formulário** cria
 uma nova versão e atualiza o card. **Despublicar** retorna ao estado de rascunho;
 **Arquivar** impede novos envios; **Duplicar** cria um rascunho independente.
@@ -113,3 +113,24 @@ Limitação conhecida: se a administração quiser manter exatamente o texto ori
 O modelo de desligamento é reconhecido pelos dois identificadores estáveis das perguntas de nome e horário de bloqueio, mesmo com outro título. Em formulários personalizados, indique a pessoa diretamente no título, por exemplo “Admissão de jovem aprendiz” ou “Desligamento de colaborador”. Uma pergunta sobre o responsável pelo equipamento não identifica a pessoa desligada.
 
 Para títulos curtos como “Admissão” ou “Desligamento RH”, o portal procura o nome do colaborador. Em admissão também aceita “Nome completo” ou “Data de admissão” nesses títulos e preserva o formato legado com data de admissão e primeiro acesso. Se o título mencionar admissão ou desligamento sem evidência suficiente, a tela avisa e mantém os campos comuns. Títulos inteiramente diferentes usam o fluxo comum, salvo o modelo identificado acima. A classificação não altera o cadastro nem as respostas.
+
+
+### Campos na abertura com o quadro ativo
+
+As regras específicas dos sete modelos exigem título e perguntas reconhecidos, inclusive IDs, ordem, opções e obrigatoriedade de cada pergunta original ou revisada. Nos modelos reconhecidos o portal gera o assunto pelo nome do formulário e, quando disponíveis, pelas opções de seleção conhecidas. O desligamento usa apenas o nome do formulário. O cartão do Planner continua seguindo as regras de título próprias da integração.
+
+| Modelo | Local | Impacto |
+|---|---|---|
+| Suporte de TI | Opcional para visita | Obrigatório |
+| Impressoras e Scanners | Local do equipamento | Dispensado na instalação |
+| E-mail e Microsoft 365 | Omitido | Dispensado na configuração |
+| Acessos e Permissões | Omitido | Informar na justificativa em caso de falha |
+| Solicitação de Equipamentos | Entrega ou instalação opcional | Omitido |
+| Instalação de Programas | Opcional para visita | Omitido |
+| Desligamento | Recolhimento opcional | Omitido |
+
+A admissão reconhecida mantém o assunto opcional e usa Observações mesmo quando for texto curto. O suporte alternativo exige assunto e descrição e aceita local e impacto opcionais. A TI mantém a abertura em nome de outra pessoa.
+
+O setor inicial identifica o solicitante. Use “Setor do novo colaborador” ou “Setor do colaborador desligado” para a resposta independente. Evite “Setor”, “Departamento” ou “Setor do colaborador”, que identificam o campo geral legado. O setor oficial começa em “Selecione o setor”. Listas personalizadas respeitam o padrão publicado. Para remover uma seleção automática como Fiscal, confira o tipo de campo e limpe o padrão na administração se for uma lista personalizada.
+
+A administração precisa revisar e republicar mudanças de obrigatoriedade, opções, padrões e perguntas personalizadas. Um desligamento imediato ainda exige a data e hora de bloqueio quando o campo publicado é obrigatório. A nova abertura não edita cadastros, respostas anteriores ou o checklist interno.

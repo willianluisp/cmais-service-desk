@@ -87,13 +87,14 @@ def test_fictional_printer_case_from_opening_to_reopening(client, board, people,
                names["Descrição"]: "Sumiu da lista hoje cedo."}
     client.force_login(people["ana"])
     url = reverse("custom_forms:request", args=[definition.pk])
-    for missing in ("subject", "service_location", "impact", names["Descrição"]):
+    for missing in ("service_location", "impact", names["Descrição"]):
         assert client.post(url, {**payload, missing: ""}).status_code == 200
     assert not Ticket.objects.exists()
     response = client.post(url, {**payload, names["Foto ou captura do erro"]: SimpleUploadedFile("erro.png", PNG, "image/png")})
     ticket = Ticket.objects.get()
     assert response.status_code == 302
-    assert (ticket.title, ticket.description, ticket.impact) == ("Impressora do financeiro não aparece", "Sumiu da lista hoje cedo.", "SETOR")
+    assert (ticket.title, ticket.description, ticket.impact) == (
+        "Impressoras e Scanners — Impressora desconectada", "Sumiu da lista hoje cedo.", "SETOR")
     assert ticket.intake_context.service_location == "Sala 12"
     assert ticket.opened_by == ticket.requester == people["ana"]
     assert not PlannerTaskProvisioning.objects.exists()
@@ -323,12 +324,16 @@ def test_all_seven_presets_ask_the_minimum_once(board, people):
         described = [label for label in labels if label.startswith(("Descrição", "Justificativa"))]
         assert len(described) <= 1, preset["title"]
         assert "Empresa" in labels
-        if preset["provision_key"] in {"support", "printers", "microsoft365"}:
-            assert {"Assunto", "Local", "Quem está sendo afetado?"} <= set(labels)
-            assert len(described) == 1
-        else:
-            assert "impact" not in form.fields and not form.fields["service_location"].required
-            assert not form.fields["subject"].required
+        key = preset["provision_key"]
+        assert "subject" not in form.fields
+        assert ("impact" in form.fields) == (key in {"support", "printers", "microsoft365"})
+        assert ("service_location" in form.fields) == (key not in {"access", "microsoft365"})
+        if "service_location" in form.fields:
+            assert form.fields["service_location"].required == (key == "printers")
+        for field in preset["fields"]:
+            if field["type"] in ("sector", "select"):
+                control = form["cf_" + field["id"]]
+                assert not control.value() and next(iter(control.field.choices))[0] == ""
         assert "on_behalf_of" not in form.fields
 
 
@@ -601,7 +606,7 @@ def test_personnel_forms_keep_fields_and_legacy_answers(board, people, client, i
     revised = intake_snapshot(legacy)
     assert legacy["fields"][2]["required"] and revised["fields"][2]["required"]
     form = RequestForm(revised)
-    assert not {"description", "impact"}.intersection(form.fields) and not form.fields["subject"].required
+    assert not {"description", "impact", "subject"}.intersection(form.fields)
     assert not form.fields["service_location"].required
     snapshot = {**legacy, "title": "ADMISSÃO DE COLABORADOR", "version": 1,
                 "fields": [{**legacy["fields"][0], "label": "Nome completo"},
@@ -952,3 +957,65 @@ def test_requester_does_not_see_internal_service_details(client, ticket, people)
     for user in (people["diana"], person("adm", "Adm", "ADMIN_PORTAL")):
         body = client_get(client, user, "tickets:detail", ticket.pk)
         assert "Próxima ação" in body and "Motivo reservado" in body and "Passo reservado" in body
+
+
+@pytest.mark.parametrize("kind,default", [("sector", ""), ("select", ""), ("select", "Fiscal")])
+def test_admission_sectors_are_independent(client, board, people, intake_data, kind, default):
+    from apps.custom_forms.models import FormSubmission
+    from apps.sectors.models import Sector
+
+    Sector.objects.create(name="Fiscal")
+    target = Sector.objects.create(name="TI")
+    fields = [_question("Nome completo do novo colaborador"),
+              {**_question("Setor do novo colaborador", kind, "2"), "default": default,
+               "options": ["Fiscal", "TI"] if kind == "select" else []},
+              _question("Data de início", "date", "3"),
+              {**_question("Observações", "short_text", "4"), "required": False}]
+    snap = {"title": "Admissão", "description": "", "version": 1, "fields": fields}
+    definition = FormDefinition.objects.create(title=snap["title"], status="PUBLISHED", fields=fields,
+                                               published_version=1, published_snapshot=snap,
+                                               published_checklist=["Uso exclusivo da equipe interna"])
+    client.force_login(people["ana"])
+    url = reverse("custom_forms:request", args=[definition.pk])
+    page = client.get(url, intake_data)
+    form = page.context["form"]
+    assert "Uso exclusivo da equipe interna" not in page.content.decode()
+    assert not {"description", "impact"}.intersection(form.fields)
+    name, sector, date, notes = ["cf_" + f["id"] for f in fields]
+    assert (form[sector].value() or "") == default
+    assert next(iter(form[sector].field.choices))[0] == ""
+    data = {**intake_data, "form_version": 1, name: "Teste", date: "2027-02-01", notes: "Preparar notebook"}
+    assert sector in client.post(url, data).context["form"].errors
+    assert client.post(url, {**data, sector: target.pk if kind == "sector" else "TI"}).status_code == 302
+    sub = FormSubmission.objects.get()
+    assert sub.ticket.intake_context.sector_id == intake_data["sector"]
+    assert sub.answers[fields[1]["id"]] == ({"id": target.pk, "name": "TI"} if kind == "sector" else "TI")
+    assert set(sub.answers) == {f["id"] for f in fields}
+    definition.refresh_from_db()
+    assert definition.published_snapshot == snap
+
+
+@pytest.mark.parametrize("key,planned", [("printers", "Instalação"), ("microsoft365", "Configuração")])
+def test_impact_only_for_incidents(board, intake_data, key, planned):
+    from apps.custom_forms.forms import RequestForm
+    from apps.custom_forms.presets import _original_presets, intake_snapshot
+
+    snapshot = intake_snapshot(next(p for p in _original_presets() if p["provision_key"] == key))
+    field = "cf_" + snapshot["fields"][1]["id"]
+    data = {**intake_data, field: planned, "impact": "SETOR"}
+    form = RequestForm(snapshot, data)
+    assert "impact" not in form.errors and form.cleaned_data["impact"] == ""
+    assert "impact" in RequestForm(snapshot, {field: snapshot["fields"][1]["options"][0]}).errors
+    snapshot["fields"][1]["help_text"] = "Instrução própria"
+    custom = RequestForm(snapshot, {field: planned})
+    assert "impact" in custom.errors and "subject" in custom.fields
+
+
+def test_alternative_support_preserves_description_without_location_or_impact(board, intake_data, client, people):
+    client.force_login(people["ana"])
+    url = reverse("tickets:standard-create")
+    data = {**intake_data, "service_location": "", "subject": "Dúvida"}
+    assert "description" in client.post(url, data).context["form"].errors
+    assert client.post(url, {**data, "description": "Preciso de orientação."}).status_code == 302
+    ticket = Ticket.objects.get()
+    assert (ticket.title, ticket.description, ticket.impact) == ("Dúvida", "Preciso de orientação.", "")

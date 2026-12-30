@@ -251,7 +251,7 @@ def submit_request(*, actor, form_id, cleaned):
                 return previous
             if definition.published_version != cleaned["form_version"]:
                 raise ValidationError("O formulário foi atualizado. Recarregue esta página e confira os campos antes de enviar.")
-            from .presets import intake_snapshot
+            from .presets import intake_snapshot, standard_subject
 
             published = intake_snapshot(copy.deepcopy(definition.published_snapshot))
             published['fields'] = [field for field in published['fields'] if not is_priority_question(field)]
@@ -278,7 +278,8 @@ def submit_request(*, actor, form_id, cleaned):
             if portal_board_enabled():
                 described = description_field(published["fields"])
                 description = cleaned.get(f"cf_{described['id']}" if described else "description") or description
-            title = (subject.strip() if isinstance(subject, str) else '') or published['title']
+            title = (subject.strip() if isinstance(subject, str) else '') or (
+                standard_subject(published, cleaned) if portal_board_enabled() else published['title'])
             ticket = create_ticket(actor=actor, title=title[:160], priority=priority,
                 description=description, requester=cleaned.get("on_behalf_of"), impact=cleaned.get("impact", ""),
                 service_location=cleaned.get("service_location"),

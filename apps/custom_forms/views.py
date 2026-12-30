@@ -170,6 +170,9 @@ def preview(request):
     published = {key: data[key] for key in ("title", "description", "fields", "icon", "default_priority")}
     published["version"] = 1
     published["is_sensitive"] = False
+    from .presets import intake_snapshot
+
+    published = intake_snapshot(published)
     return render(request, "custom_forms/preview.html", {"form": RequestForm(published), "snapshot": published,
         "active_page": "forms"})
 

@@ -171,6 +171,10 @@ def intake_snapshot(snapshot):
     if "admission" in personnel_kinds(snapshot):
         hints = {
             "nome completo": "Informe o nome completo de quem vai iniciar na empresa.",
+            "nome completo do novo colaborador": "Informe o nome de quem vai iniciar na empresa.",
+            "setor do novo colaborador": "Escolha o setor de destino, mesmo que seja diferente do seu.",
+            "data de início": "Informe o primeiro dia de trabalho para a TI preparar os acessos.",
+            "observações": "Indique acessos, equipamentos ou configurações especiais. Não inclua senhas ou documentos pessoais.",
             "data de admissão": "A TI usará essa data para organizar a preparação dos acessos.",
             "acessos": "Indique os sistemas e pastas necessários para a função. Não envie senhas.",
             "equipamentos": "Indique os equipamentos necessários ou os que já estão disponíveis.",
@@ -181,3 +185,42 @@ def intake_snapshot(snapshot):
             for field in fields
         ]
     return {**snapshot, "fields": fields}
+
+
+def standard_key(snapshot):
+    """Reconhece modelos intactos e as revisões de abertura, sem depender só do título."""
+    for original, revised in zip(_original_presets(), get_cmais_presets(), strict=True):
+        if snapshot.get("title") != original["title"]:
+            continue
+        fields = snapshot["fields"]
+        if len(fields) == len(original["fields"]) and all(
+            field in (old, new) for field, old, new in zip(fields, original["fields"], revised["fields"], strict=True)
+        ):
+            return original["provision_key"]
+    return None
+
+
+def standard_subject(snapshot, cleaned):
+    """Somente opções conhecidas podem compor o título. Nunca inclui nomes ou texto livre."""
+    key = standard_key(snapshot)
+    if key and key != "offboarding":
+        options = [cleaned.get("cf_" + f["id"]) for f in snapshot["fields"] if f["type"] == "select"]
+        if options and all(options) and "Outro" not in options:
+            return " — ".join([snapshot["title"], *options])
+    return snapshot["title"]
+
+
+def contextual_help(form, key):
+    if not key:
+        return
+    hints = {
+        "access": ("reason", "Indique a pasta, o perfil ou a permissão e por que precisa do acesso. Para falhas, informe o erro e quem foi afetado. Para revogações, indique o acesso a retirar."),
+        "equipment": ("reason", "Informe a finalidade e se é um pedido novo, adicional ou uma troca. Em caso de troca, identifique o equipamento atual."),
+        "software": ("program", "Informe o nome e, se souber, a versão. Para instalação, indique na justificativa se já possui autorização ou licença."),
+        "printers": ("description", "Descreva a falha ou, para instalação, indique em qual computador configurar a impressora ou o scanner."),
+        "microsoft365": ("description", "Informe o que ocorre ou o que deseja configurar e se usa aplicativo, navegador ou celular. Não envie senhas ou códigos."),
+        "offboarding": ("block_at", "Informe data e hora de Brasília. Para bloqueio imediato, informe o horário atual. O envio não bloqueia contas automaticamente."),
+    }
+    if key in hints:
+        name, hint = hints[key]
+        form.fields["cf_" + str(uuid5(FIELD_NAMESPACE, f"cmais:{key}:{name}"))].help_text = hint
