@@ -2,6 +2,7 @@
 
 import json
 from datetime import timedelta
+from http.client import IncompleteRead
 from unittest.mock import MagicMock
 
 import pytest
@@ -357,6 +358,16 @@ def test_read_only_planner_and_concurrent_change(client, ticket, people, planner
     assert ticket.events.filter(event_type="CHECKLIST_UPDATED", is_internal=True, actor=people["bruno"]).exists()
 
 
+def test_client_converts_truncated_checklist_response_into_planner_error():
+    response = MagicMock(status=200)
+    response.__enter__.return_value = response
+    response.read.side_effect = IncompleteRead(b"{")
+    graph = GraphClient(token_provider=lambda: "ficticio", opener=MagicMock(return_value=response))
+    with pytest.raises(PlannerError) as error:
+        graph.patch_task_checklist("t", checklist={}, etag="v1")
+    assert error.value.code == "GRAPH_UNAVAILABLE"
+
+
 def test_client_sends_the_etag_and_asks_for_the_result():
     response = MagicMock(status=200)
     response.__enter__.return_value = response
@@ -379,7 +390,7 @@ def test_items_marked_in_planner_enter_the_internal_history_without_an_author(cl
     read(ticket, planner)
     read(ticket, planner)
     event = events.get()
-    assert event.payload == {"checked": ["Rede"], "unchecked": ["Cabo"]}
+    assert event.payload == {"checked": ["Rede"], "unchecked": ["Cabo"], "checked_ids": ["1"], "unchecked_ids": ["2"]}
     assert event.actor is None and event.is_internal
     path = reverse("tickets:detail", args=[ticket.pk])
     client.force_login(people["carla"])
@@ -405,7 +416,7 @@ def test_conflicting_edit_records_the_items_sent_to_planner(client, ticket, peop
     client.force_login(people["bruno"])
     client.post(reverse("tickets:checklist", args=[ticket.pk]), {"version": ticket.version, "done": "1"})
     event = ticket.events.get(event_type="CHECKLIST_CONFLICT")
-    assert event.payload == {"checked": ["Rede"], "unchecked": []} and event.actor == people["bruno"]
+    assert event.payload["checked"] == ["Rede"] and event.payload["unchecked"] == [] and event.actor == people["bruno"]
 
 
 def test_reading_during_the_portal_edit_does_not_hide_the_author(client, ticket, people, planner, monkeypatch, settings):
@@ -449,13 +460,29 @@ def checklist_events(ticket):
     return list(ticket.events.filter(event_type__startswith="CHECKLIST").order_by("pk"))
 
 
-@pytest.mark.parametrize("failure", ["timeout", "confirmation", "stale_replica"])
+@pytest.mark.parametrize("failure", ["timeout", "confirmation", "stale_replica", "408", "cut", "cut_read", "invalid", "missing", "race"])
 def test_unconfirmed_edit_is_an_attempt_and_never_names_the_author(client, ticket, people, planner, remote, failure):
     apply, details = planner.patch_task_checklist, planner.get_task_details
     before = details("cartao")
 
     def patch(task_id, *, checklist, etag):
         apply(task_id, checklist=checklist, etag=etag)
+        if failure == "408":
+            raise PlannerError("GRAPH_UNAVAILABLE", "erro", status=408)
+        if failure == "cut":
+            raise IncompleteRead(b"")
+        if failure == "cut_read":
+            planner.get_task_details = MagicMock(side_effect=IncompleteRead(b""))
+            return
+        if failure == "missing":
+            planner.get_task_details = lambda task_id: {"checklist": {"1": remote["1"]}}
+            return
+        if failure == "invalid":
+            planner.get_task_details = lambda task_id: {"checklist": {"1": {"title": "Rede"}}}
+            return
+        if failure == "race":
+            read(ticket, planner)
+            raise PlannerError("GRAPH_UNAVAILABLE", "erro")
         if failure == "timeout":
             raise PlannerError("GRAPH_UNAVAILABLE", "erro")
         planner.get_task_details = (MagicMock(side_effect=PlannerError("GRAPH_UNAVAILABLE", "erro"))
@@ -463,15 +490,16 @@ def test_unconfirmed_edit_is_an_attempt_and_never_names_the_author(client, ticke
 
     planner.patch_task_checklist = patch
     assert "Checklist salvo" not in mark(client, people["bruno"], ticket, "1")
-    attempt, = checklist_events(ticket)
+    attempt = checklist_events(ticket)[0]
     assert (attempt.event_type, attempt.actor, attempt.is_internal) == ("CHECKLIST_UNCONFIRMED", people["bruno"], True)
     ticket.refresh_from_db()
-    assert ticket.planner_checklist_completed == 1  # o portal não mostra como salvo
+    if failure != "race":
+        assert ticket.planner_checklist_completed == 1
     planner.get_task_details = details
     read(ticket, planner)
     _, received = checklist_events(ticket)
     assert received.event_type == "CHECKLIST_PLANNER" and received.actor is None
-    assert "sem autor identificado" in received.summary and "Podem ser da alteração registrada antes" in received.summary
+    assert received.summary == "Marcações recebidas do Planner, sem autor identificado."
     path = reverse("tickets:detail", args=[ticket.pk])
     client.force_login(people["carla"])
     page = client.get(path).content.decode()
@@ -499,7 +527,53 @@ def test_edit_applied_while_the_list_grows_keeps_the_author(client, ticket, peop
     assert "Checklist salvo" not in mark(client, people["bruno"], ticket, "1", "2")
     event, = checklist_events(ticket)
     assert (event.event_type, event.actor) == ("CHECKLIST_CONFLICT", people["bruno"])
-    assert event.payload == {"checked": ["Rede"], "unchecked": []}
+    assert event.payload["checked"] == ["Rede"] and event.payload["checked_ids"] == ["1"]
+    remote["1"]["isChecked"] = False  # réplica anterior ao PATCH
+    assert read(ticket, planner)["pending"]
+    assert ticket.planner_checklist_completed == 2 and ticket.planner_checklist_total == 3
+    remote["1"]["isChecked"] = True
+    read(ticket, planner)
+    read(ticket, planner)
+    assert ticket.planner_checklist_total == 3
+    assert checklist_events(ticket) == [event]
+
+
+def test_interrupted_patch_leaves_a_private_attempt(ticket, people, planner, remote):
+    from apps.tickets.checklist import update_checklist
+
+    def interrupt(task_id, **kwargs):
+        assert checklist_events(ticket)[0].event_type == "CHECKLIST_UNCONFIRMED"
+        remote["1"]["isChecked"] = True
+        raise SystemExit
+
+    planner.patch_task_checklist = interrupt
+    with pytest.raises(SystemExit):
+        update_checklist(actor=people["bruno"], ticket_id=ticket.pk, done={"1", "2"}, version=str(ticket.version))
+    ticket.events.update(detected_at=timezone.now() - timedelta(days=10))
+    read(ticket, planner)
+    attempt, observed = checklist_events(ticket)
+    assert attempt.actor == people["bruno"] and attempt.is_internal
+    assert observed.actor is None and observed.is_internal
+    assert observed.summary == "Marcações recebidas do Planner, sem autor identificado."
+
+
+def test_concurrent_sync_preserves_other_marks_with_identical_titles(client, ticket, people, planner, remote):
+    remote["3"] = {"title": "Rede", "isChecked": False}
+    read(ticket, planner)
+    apply = planner.patch_task_checklist
+
+    def patch(task_id, **kwargs):
+        apply(task_id, **kwargs)
+        remote["3"]["isChecked"] = True
+        read(ticket, planner)
+
+    planner.patch_task_checklist = patch
+    mark(client, people["bruno"], ticket, "1", "2")
+    read(ticket, planner)
+    confirmed, other = checklist_events(ticket)
+    assert confirmed.actor == people["bruno"] and confirmed.event_type == "CHECKLIST_CONFLICT"
+    assert other.actor is None and other.payload["checked_ids"] == ["3"]
+    assert other.payload["checked"] == ["Rede"]
 
 
 def test_later_planner_marks_are_not_linked_to_another_attempt(client, ticket, people, planner, remote):
@@ -523,4 +597,5 @@ def test_recent_checklist_edit_does_not_hold_the_rest_of_the_card(client, ticket
     result = sync_ticket(actor=people["ana"], ticket_id=ticket.pk, graph_client=planner)
     ticket.refresh_from_db()
     assert not result["pending"] and ticket.planner_checklist_completed == 1
-    assert checklist_events(ticket)[-1].payload == {"checked": [], "unchecked": ["Rede"]}
+    assert checklist_events(ticket)[-1].payload == {
+        "checked": [], "unchecked": ["Rede"], "checked_ids": [], "unchecked_ids": ["1"]}

@@ -877,6 +877,22 @@ def _question(label, kind="short_text", key="1"):
 
 
 @pytest.mark.parametrize("title,labels,kinds", [
+    ("Desligamento programado do servidor", ["Colaborador responsável", "Nome completo"], set()),
+    ("Desligamento de ramal", ["Colaborador responsável"], set()),
+    ("Desligamento", ["Colaborador responsável"], set()),
+    ("Admissão de um novo colaborador", [], {"admission"}),
+    ("Desligamento de um colaborador", [], {"departure"}),
+    ("Admissão de jovem aprendiz", [], {"admission"}),
+    ("Admissão de mais um estagiário", [], {"admission"}),
+    ("Desligamento de sócio", [], {"departure"}),
+    ("Desligamento de ex-colaborador", [], {"departure"}),
+    ("Desligamento do(a) colaborador(a)", [], {"departure"}),
+    ("Desligamento de pessoa jurídica", ["Colaborador responsável"], set()),
+    ("Desligamento de prestador", [], {"departure"}),
+    ("Desligamento RH", ["Nome completo do funcionário"], {"departure"}),
+    ("Admissão", ["Nome da colaboradora"], {"admission"}),
+    ("Desligamento de prestador de serviço", [], {"departure"}),
+    ("Admissão de terceirizado", [], {"admission"}),
     ("Desligamento de ramal", ["Ramal"], set()),
     ("Desligamento de ramal", ["Colaborador que usa o ramal"], set()),
     ("Desligamento do ramal do colaborador", ["Ramal"], set()),
@@ -915,6 +931,7 @@ def test_extension_shutdown_form_keeps_the_common_questions(client, people, boar
     assert all(form.fields[name].required for name in ("subject", "service_location", "impact", "description"))
     assert form.fields["service_location"].label == "Local"
     assert "Nenhuma conta será bloqueada" not in response.content.decode()
+    assert "Este formulário usa os campos comuns" in response.content.decode()
 
 
 def test_access_deadline_asks_for_the_release_date():

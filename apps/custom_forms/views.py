@@ -204,7 +204,7 @@ def choose(request):
 @never_cache
 def request_form(request, pk):
     definition = get_object_or_404(available_forms(request.user), pk=pk)
-    from .globals import personnel_kinds
+    from .globals import ambiguous_personnel_title, personnel_kinds
     from .presets import intake_snapshot
 
     published = intake_snapshot(definition.published_snapshot)
@@ -225,4 +225,5 @@ def request_form(request, pk):
             messages.success(request, f"Chamado {ticket.number} registrado com sucesso.")
             return redirect("tickets:detail", pk=ticket.pk)
     return render(request, "custom_forms/request.html", {"form": form, "snapshot": published, "active_page": "new_ticket",
+        "ambiguous_personnel": ambiguous_personnel_title(published),
         "departure": "departure" in personnel_kinds(published)})

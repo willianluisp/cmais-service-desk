@@ -419,13 +419,37 @@ def planner_projection(task, details, *, graph_client=None):
     }
 
 
-def checklist_changes(before, after):
+def checklist_changes(before, after, *, include_ids=False):
     """Itens marcados e desmarcados entre duas leituras, com o título vigente. Item novo ou removido não conta."""
     old = {item["id"]: item["is_checked"] for item in before
            if isinstance(item, dict) and "id" in item and "is_checked" in item}
     changed = [item for item in after if item["id"] in old and old[item["id"]] != item["is_checked"]]
-    return {"checked": [item["title"] for item in changed if item["is_checked"]],
-            "unchecked": [item["title"] for item in changed if not item["is_checked"]]}
+    marks = {"checked": [item["title"] for item in changed if item["is_checked"]],
+             "unchecked": [item["title"] for item in changed if not item["is_checked"]]}
+    if include_ids:
+        marks["checked_ids"] = [item["id"] for item in changed if item["is_checked"]]
+        marks["unchecked_ids"] = [item["id"] for item in changed if not item["is_checked"]]
+    return marks
+
+
+def _protect_confirmed_marks(ticket, projection, recent):
+    """Após conflito, aceita itens novos sem repetir marcas por atraso da réplica."""
+    protected = set()
+    for payload in recent.filter(event_type="CHECKLIST_CONFLICT").values_list("payload", flat=True):
+        if payload.get("task_id") == ticket.planner_task_id:
+            protected.update(payload.get("checked_ids", []))
+            protected.update(payload.get("unchecked_ids", []))
+    if not protected:
+        return False
+    previous = {item["id"]: item["is_checked"] for item in ticket.planner_checklist if item["id"] in protected}
+    pending = False
+    for item in projection["planner_checklist"]:
+        if item["id"] in previous and item["is_checked"] != previous[item["id"]]:
+            item["is_checked"] = previous[item["id"]]
+            pending = True
+    if pending:
+        projection["planner_checklist_completed"] = sum(item["is_checked"] for item in projection["planner_checklist"])
+    return pending
 
 
 def _confirm_deleted(ticket, client):
@@ -526,12 +550,15 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
         projection = planner_projection(data, details, graph_client=graph_client)
         # Uma réplica do Graph pode ainda devolver a versão anterior ao PATCH: por um minuto,
         # só o checklist do portal é mantido. O restante do cartão é aplicado normalmente.
-        pending = original.planner_checklist != projection["planner_checklist"] and original.events.filter(
-            event_type="CHECKLIST_UPDATED", detected_at__gte=timezone.now() - SETTLE
-        ).exists()
-        if pending:
-            for key in ("planner_checklist", "planner_checklist_total", "planner_checklist_completed"):
-                projection[key] = getattr(original, key)
+        pending = False
+        if original.planner_checklist != projection["planner_checklist"]:
+            recent = original.events.filter(detected_at__gte=timezone.now() - SETTLE)
+            if recent.filter(event_type="CHECKLIST_UPDATED").exists():
+                pending = True
+                for key in ("planner_checklist", "planner_checklist_total", "planner_checklist_completed"):
+                    projection[key] = getattr(original, key)
+            else:
+                pending = _protect_confirmed_marks(original, projection, recent)
     except PlannerError as exc:
         Ticket.objects.filter(pk=original.pk, version=original.version).update(
             sync_state=Ticket.SyncState.ERROR,
@@ -587,7 +614,7 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
         )
         if changed:
             previous_status = current.status
-            marks = checklist_changes(current.planner_checklist, projection["planner_checklist"])
+            marks = checklist_changes(current.planner_checklist, projection["planner_checklist"], include_ids=True)
             current.status = status
             current.planner_bucket_id = data["bucketId"]
             current.planner_percent_complete = data["percentComplete"]
@@ -653,20 +680,13 @@ def sync_ticket(*, actor, ticket_id, graph_client=None):
             enqueue_event(event)
             events.append({"id": event.pk, "summary": summary, "detected_at": now.isoformat()})
             if marks["checked"] or marks["unchecked"]:
-                from apps.tickets.checklist import HISTORY_EVENTS
-
-                # O Planner não informa quem marcou nem a hora exata: fica a hora da leitura.
-                # Uma edição do portal sem confirmação pode ser a origem, mas não há como provar.
-                last = current.events.filter(event_type__in=HISTORY_EVENTS).order_by("-detected_at", "-pk").first()
-                maybe = last and last.event_type in ("CHECKLIST_UNCONFIRMED", "CHECKLIST_CONFLICT") and any(
-                    set(marks[key]) & set(last.payload.get(key, [])) for key in marks)
-                note = " Podem ser da alteração registrada antes no portal." if maybe else ""
+                # A leitura não prova autoria, mesmo que coincida com uma tentativa anterior.
                 TicketEvent.objects.get_or_create(
                     idempotency_key="planner-checklist:" + digest,
                     defaults={"ticket": current, "event_type": "CHECKLIST_PLANNER",
                               "origin": TicketEvent.Origin.PLANNER_SYNC, "actor": None, "is_internal": True,
                               "payload": marks, "detected_at": now,
-                              "summary": "Marcações recebidas do Planner, sem autor identificado." + note},
+                              "summary": "Marcações recebidas do Planner, sem autor identificado."},
                 )
         current.save(update_fields=fields)
         return {**_result(current, changed, events), "pending": pending}

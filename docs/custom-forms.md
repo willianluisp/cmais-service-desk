@@ -26,7 +26,7 @@ Arraste a alça ou use as setas para reordenar; **Remover** altera somente o ras
 O editor avisa sobre alterações não salvas ao sair da página.
 
 **Visualizar prévia** abre o rascunho atual em outra aba, sem salvá-lo e sem criar
-chamados. A prévia usa o mesmo gerador Django Forms do formulário publicado.
+chamados. A prévia usa o mesmo gerador Django Forms do formulário publicado. Ela mostra os textos do rascunho. Ao abrir um pedido, o solicitante pode ver os textos revisados dos modelos originais.
 **Salvar rascunho** preserva a publicação existente. **Publicar formulário** cria
 uma nova versão e atualiza o card. **Despublicar** retorna ao estado de rascunho;
 **Arquivar** impede novos envios; **Duplicar** cria um rascunho independente.
@@ -108,4 +108,8 @@ descartável foi encerrado ao fim; bancos, volumes e aplicações existentes per
 
 Limitação conhecida: se a administração quiser manter exatamente o texto original de uma pergunta, o portal mostra o texto revisado mesmo assim. Não há perda de dados: a definição e as respostas são preservadas, e cada solicitação guarda o texto que a pessoa viu. Para contornar, basta qualquer diferença na pergunta, como um texto de ajuda. A escolha explícita fica para uma etapa posterior.
 
-Admissão e desligamento de pessoas são reconhecidos por `personnel_kinds`: o título precisa citar a pessoa ("Admissão de colaborador") ou, se não disser do que se trata ("Admissão"), as perguntas precisam indicar isso. "Desligamento de ramal" segue o fluxo comum, com descrição e impacto.
+### Formulários de pessoal
+
+O modelo de desligamento é reconhecido pelos dois identificadores estáveis das perguntas de nome e horário de bloqueio, mesmo com outro título. Em formulários personalizados, indique a pessoa diretamente no título, por exemplo “Admissão de jovem aprendiz” ou “Desligamento de colaborador”. Uma pergunta sobre o responsável pelo equipamento não identifica a pessoa desligada.
+
+Para títulos curtos como “Admissão” ou “Desligamento RH”, o portal procura o nome do colaborador. Em admissão também aceita “Nome completo” ou “Data de admissão” nesses títulos e preserva o formato legado com data de admissão e primeiro acesso. Se o título mencionar admissão ou desligamento sem evidência suficiente, a tela avisa e mantém os campos comuns. Títulos inteiramente diferentes usam o fluxo comum, salvo o modelo identificado acima. A classificação não altera o cadastro nem as respostas.

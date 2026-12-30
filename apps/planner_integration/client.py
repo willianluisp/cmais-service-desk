@@ -8,6 +8,7 @@ import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
+from http.client import HTTPException
 from threading import Lock
 from typing import Protocol
 from urllib.error import HTTPError, URLError
@@ -97,7 +98,7 @@ class GraphClient:
                 status=exc.code if exc.code in {401, 403, 404, 429} else 503,
                 retry_after=retry_after,
             ) from None
-        except (URLError, OSError, TimeoutError):
+        except (URLError, OSError, TimeoutError, HTTPException):
             raise PlannerError(
                 "GRAPH_UNAVAILABLE", "Planner temporariamente indisponível."
             ) from None
@@ -255,7 +256,7 @@ class GraphClient:
             retry_after = retry_after_seconds(exc.headers.get("Retry-After")) if exc.headers else None
             exc.close()
             raise PlannerError(code, "Não foi possível consultar o Planner.", status=exc.code, retry_after=retry_after) from None
-        except (URLError, OSError, TimeoutError):
+        except (URLError, OSError, TimeoutError, HTTPException):
             raise PlannerError("GRAPH_UNAVAILABLE", "Planner temporariamente indisponível.") from None
         except (ValueError, UnicodeError):
             raise PlannerError("INVALID_PAYLOAD", "Resposta do Planner inválida.") from None
