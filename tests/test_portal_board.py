@@ -1019,3 +1019,215 @@ def test_alternative_support_preserves_description_without_location_or_impact(bo
     assert client.post(url, {**data, "description": "Preciso de orientação."}).status_code == 302
     ticket = Ticket.objects.get()
     assert (ticket.title, ticket.description, ticket.impact) == ("Dúvida", "Preciso de orientação.", "")
+
+
+def test_legacy_offboarding_adds_sector_only_to_new_submissions(board, people, client, intake_data):
+    from apps.custom_forms.models import FormSubmission
+    from apps.custom_forms.presets import _original_presets, field_id, intake_snapshot
+    from apps.sectors.models import Sector
+
+    model = _original_presets()[-1]
+    fields = [f for f in model["fields"] if f["type"] != "sector"]
+    snapshot = {"title": model["title"], "description": "", "fields": fields, "version": 1}
+    assert intake_snapshot(snapshot)["fields"] == intake_snapshot(snapshot, provision_key="support")["fields"]
+    assert len(intake_snapshot(snapshot)["fields"]) == len(fields)
+    definition = FormDefinition.objects.create(title=model["title"], provision_key="offboarding",
+        status="PUBLISHED", published_version=1, fields=fields, published_snapshot=snapshot)
+    old_ticket = create_ticket(actor=people["ana"], title="Antigo", description="Teste", priority="NORMAL")
+    old = FormSubmission.objects.create(ticket=old_ticket, definition=definition, schema_snapshot=snapshot,
+                                        answers={fields[0]["id"]: "Teste"})
+    client.force_login(people["ana"])
+    url = reverse("custom_forms:request", args=[definition.pk])
+    form = client.get(url, intake_data).context["form"]
+    sector = field_id("offboarding", "sector")
+    control = form["cf_" + sector]
+    assert control.field.required and control.value() is None
+    assert next(iter(control.field.choices)) == ("", "Selecione o setor")
+    data = {**intake_data, "form_version": 1}
+    for field in fields:
+        if field["required"]:
+            data["cf_" + field["id"]] = {
+                "short_text": "Teste", "date": "2027-01-11", "datetime": "2027-01-11T11:00",
+                "select": field["options"][:1], "multiple": field["options"][:1],
+            }[field["type"]]
+    assert "cf_" + sector in client.post(url, data).context["form"].errors
+    target = Sector.objects.create(name="Destino fictício")
+    assert client.post(url, {**data, "cf_" + sector: target.pk}).status_code == 302
+    new = FormSubmission.objects.exclude(pk=old.pk).get()
+    assert new.answers[sector] == {"id": target.pk, "name": target.name}
+    assert new.ticket.intake_context.sector_id == intake_data["sector"]
+    assert new.schema_snapshot["fields"][1]["id"] == sector
+    old.refresh_from_db()
+    definition.refresh_from_db()
+    assert old.schema_snapshot == definition.published_snapshot == snapshot
+    assert old.answers == {fields[0]["id"]: "Teste"}
+
+
+def test_published_variant_keeps_required_upload_and_private_choices(board, client, people, intake_data):
+    from apps.custom_forms.models import FormSubmission
+    from apps.custom_forms.presets import _original_presets
+
+    model = _original_presets()[1]
+    resource, request = model["fields"][:2]
+    resource["options"] = ["Opção de teste"]
+    upload = _question("Comprovante", "attachment")
+    fields = [request, upload, resource]
+    snapshot = {"title": model["title"], "description": "", "fields": fields, "version": 1}
+    definition = FormDefinition.objects.create(title=model["title"], provision_key="access",
+        status="PUBLISHED", published_version=1, fields=fields, published_snapshot=snapshot)
+    client.force_login(people["ana"])
+    url = reverse("custom_forms:request", args=[definition.pk])
+    form = client.get(url, intake_data).context["form"]
+    assert not {"subject", "service_location", "impact"}.intersection(form.fields)
+    name = "cf_" + upload["id"]
+    assert form.fields[name].help_text.startswith("Anexo obrigatório")
+    data = {**intake_data, "form_version": 1, "cf_" + request["id"]: request["options"][0],
+            "cf_" + resource["id"]: resource["options"][0]}
+    assert name in client.post(url, data).context["form"].errors
+    assert client.post(url, {**data, name: SimpleUploadedFile("teste.png", PNG, "image/png")}).status_code == 302
+    sub = FormSubmission.objects.get()
+    assert sub.answers[upload["id"]] and sub.ticket.title == model["title"]
+    assert sub.answers[resource["id"]] == resource["options"][0]
+    definition.refresh_from_db()
+    assert definition.published_snapshot == snapshot
+
+
+def _published(key, change=lambda fields: None):
+    from apps.custom_forms.presets import _original_presets
+
+    model = next(p for p in _original_presets() if p["provision_key"] == key)
+    fields = [f for f in model["fields"] if f["type"] not in {"long_text", "sector"}]
+    change(fields)
+    snapshot = {"title": model["title"], "description": "", "fields": fields, "version": 1}
+    return FormDefinition.objects.create(title=model["title"], provision_key=key, status="PUBLISHED",
+        published_version=1, fields=fields, published_snapshot=snapshot)
+
+
+@pytest.mark.parametrize("key", ["printers", "microsoft365"])
+@pytest.mark.parametrize("label", ["Prioridade", "Setor"])
+def test_published_form_opens_when_the_problem_question_becomes_a_global_field(board, client, people, intake_data, key, label):
+    definition = _published(key, lambda fields: fields[1].update(label=label))
+    client.force_login(people["ana"])
+    page = client.get(reverse("custom_forms:request", args=[definition.pk]), intake_data)
+    assert page.status_code == 200
+    assert {"subject", "service_location", "impact"} <= set(page.context["form"].fields)
+
+
+@pytest.mark.parametrize("kind,label,added", [
+    ("short_text", "Departamento Pessoal já foi avisado?", True),
+    ("select", "Setor fiscal já foi avisado?", True),
+    ("sector", "Setor que vai receber os arquivos", True),
+    ("sector", "Setor do colaborador", True),
+    ("sector", "Departamento", True),
+    ("short_text", "Sistemas do setor", True),
+    ("sector", "Setor do funcionário desligado", False),
+    ("short_text", "Informe o setor do colaborador", False),
+    ("short_text", "Nome/Setor do colaborador", False),
+    ("short_text", "Nome completo e setor do colaborador", False),
+    ("short_text", "De qual setor é o colaborador?", False),
+    ("select", "Em que setor o colaborador trabalha?", False),
+])
+def test_offboarding_sector_is_added_unless_clearly_asked(board, kind, label, added):
+    from apps.custom_forms.presets import field_id, intake_snapshot
+
+    question = {**_question(label, kind), "options": ["Sim", "Não"] if kind == "select" else []}
+    definition = _published("offboarding", lambda fields: fields.append(question))
+    fields = intake_snapshot(definition.published_snapshot, provision_key="offboarding")["fields"]
+    assert (field_id("offboarding", "sector") in [f["id"] for f in fields]) is added
+
+
+def test_offboarding_original_sector_stays_visible_with_a_general_label(board, settings):
+    from apps.custom_forms.forms import RequestForm
+    from apps.custom_forms.presets import _original_presets, field_id, intake_snapshot
+
+    model = _original_presets()[-1]
+    model["fields"][1]["label"] = "Setor do colaborador"
+    snapshot = {**model, "version": 1}
+    form = RequestForm(intake_snapshot(snapshot, provision_key="offboarding"), provision_key="offboarding")
+    assert form.fields["cf_" + field_id("offboarding", "sector")].label == "Setor do colaborador desligado"
+    settings.PORTAL_BOARD_ENABLED = False
+    assert intake_snapshot(snapshot, provision_key="offboarding")["fields"][1]["label"] == "Setor do colaborador"
+
+
+def test_offboarding_sector_is_not_added_without_the_board(board, settings):
+    from apps.custom_forms.presets import intake_snapshot
+
+    definition = _published("offboarding")
+    settings.PORTAL_BOARD_ENABLED = False
+    fields = intake_snapshot(definition.published_snapshot, provision_key="offboarding")["fields"]
+    assert len(fields) == len(definition.fields)
+
+
+def test_software_never_repeats_the_computer_question(board):
+    from apps.custom_forms.forms import RequestForm
+    from apps.custom_forms.presets import intake_snapshot
+
+    snapshot = intake_snapshot(_published("software").published_snapshot, provision_key="software")
+    labels = [field.label for field in RequestForm(snapshot, provision_key="software").fields.values() if field.label]
+    assert len(labels) == len(set(labels)) and "Detalhes do pedido" in labels
+
+
+def test_attachment_with_a_general_label_can_be_sent(board, client, people, intake_data):
+    fields = [_question("Pedido", "short_text"),
+              {**_question("Setor", "attachment"), "id": "22222222-2222-4222-8222-222222222222"}]
+    definition = FormDefinition.objects.create(title="Fictício", status="PUBLISHED", published_version=1, fields=fields,
+        published_snapshot={"title": "Fictício", "description": "", "fields": fields, "version": 1})
+    client.force_login(people["ana"])
+    data = {**intake_data, "form_version": 1, "subject": "Teste", "service_location": "Sala", "impact": "SO_EU",
+            "description": "Teste", "cf_" + fields[0]["id"]: "Teste",
+            "cf_" + fields[1]["id"]: SimpleUploadedFile("teste.png", PNG, "image/png")}
+    assert client.post(reverse("custom_forms:request", args=[definition.pk]), data).status_code == 302
+
+
+def test_admin_preview_matches_the_published_offboarding(board, client, django_user_model):
+    import json
+
+    from apps.custom_forms.presets import field_id
+
+    definition = _published("offboarding")
+    client.force_login(django_user_model.objects.create_superuser("previa", password="test"))
+    data = {"title": definition.title, "description": "", "icon": "people", "display_order": 1, "revision": 1,
+            "default_priority": "NORMAL", "fields": json.dumps(definition.fields)}
+    name = "cf_" + field_id("offboarding", "sector")
+    url = reverse("custom_forms:preview")
+    assert name in client.post(url, {**data, "preview_source": definition.pk}).context["form"].fields
+    assert name not in client.post(url, data).context["form"].fields
+
+
+def test_offboarding_sector_survives_a_new_administrative_question(board):
+    from apps.custom_forms.presets import field_id, intake_snapshot
+
+    definition = _published("offboarding", lambda fields: fields.append(_question("Ramal", "short_text")))
+    fields = intake_snapshot(definition.published_snapshot, provision_key="offboarding")["fields"]
+    assert fields[1]["id"] == field_id("offboarding", "sector")
+
+
+def test_required_sector_is_checked_when_saving(board, people, intake_data):
+    from django.core.exceptions import ValidationError
+
+    from apps.custom_forms.services import submit_request
+    from apps.sectors.models import Company, Sector
+
+    definition = _published("offboarding")
+    before = Ticket.objects.count()
+    with pytest.raises(ValidationError, match="setor"):
+        submit_request(actor=people["ana"], form_id=definition.pk, cleaned={
+            "form_version": 1, "company": Company.objects.get(pk=intake_data["company"]),
+            "sector": Sector.objects.get(pk=intake_data["sector"])})
+    assert Ticket.objects.count() == before
+
+
+@pytest.mark.parametrize("problem,title", [
+    ("Internet ou rede", "Suporte de TI — Internet ou rede"),
+    ("Outro", "Suporte de TI"),
+    ("Opção interna", "Suporte de TI"),
+])
+def test_published_support_uses_only_known_options_in_the_title(board, client, people, intake_data, problem, title):
+    definition = _published("support", lambda fields: fields[1]["options"].append("Opção interna"))
+    problem_id = definition.fields[1]["id"]
+    client.force_login(people["ana"])
+    data = {**intake_data, "form_version": 1, "impact": "SO_EU", "description": "Texto livre fictício",
+            "cf_" + definition.fields[0]["id"]: "Notebook fictício", "cf_" + problem_id: problem}
+    response = client.post(reverse("custom_forms:request", args=[definition.pk]), data)
+    assert response.status_code == 302, response.context["form"].errors
+    assert Ticket.objects.get().title == title
